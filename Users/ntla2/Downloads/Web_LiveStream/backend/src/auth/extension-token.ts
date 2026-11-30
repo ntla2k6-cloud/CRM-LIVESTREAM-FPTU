@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 // Mã kết nối extension: CRM (Next.js, /api/extension/token) ký cho từng tài khoản bằng INTERNAL_API_KEY.
 // Dạng `fx1.<payload base64url>.<HMAC-SHA256>`, payload = { u: userId, exp: epoch giây }.
 // Backend kiểm chữ ký + hạn ở đây, rồi guard tra vai trò HIỆN TẠI của user trong DB (đổi vai trò → mã cũ hết tác dụng).
-export const EXTENSION_ROLE = 'LIVE_MANAGER';
+export const EXTENSION_ROLES = ['LIVE_MANAGER', 'MANAGER'];
 const PREFIX = 'fx1';
 
 // Mã socket realtime (fs1): cùng cách ký, hạn ngắn — chỉ người đã đăng nhập CRM mới nghe được comment/lead

@@ -2,7 +2,7 @@ import { UnauthorizedException, ForbiddenException } from '@nestjs/common';
 import { RolesGuard } from './roles.guard.js';
 import { signExtensionToken, verifyExtensionToken } from './extension-token.js';
 
-const USERS: Record<string, string> = { live: 'LIVE_MANAGER', cskh: 'CSKH' };
+const USERS: Record<string, string> = { live: 'LIVE_MANAGER', mgr: 'MANAGER', cskh: 'CSKH' };
 
 function makeContext(headers: Record<string, string>, meta: Record<string, unknown> = {}) {
   const reflector = { getAllAndOverride: (key: string) => meta[key] };
@@ -52,10 +52,12 @@ describe('RolesGuard', () => {
     await expect(guard.canActivate(context)).resolves.toBe(true);
   });
 
-  it('@ExtensionAccess: chỉ mã của tài khoản Quản lý Phiên Live được qua', async () => {
+  it('@ExtensionAccess: chỉ mã của tài khoản Quản lý Phiên Live hoặc Quản lý được qua', async () => {
     const meta = { extensionAccess: true };
     const ok = makeContext({ 'x-extension-token': signExtensionToken('live', 'internal-secret', 3600) }, meta);
     await expect(ok.guard.canActivate(ok.context)).resolves.toBe(true);
+    const mgr = makeContext({ 'x-extension-token': signExtensionToken('mgr', 'internal-secret', 3600) }, meta);
+    await expect(mgr.guard.canActivate(mgr.context)).resolves.toBe(true); // Quản lý (MANAGER) cũng được
     // Mã hợp lệ nhưng tài khoản không phải LIVE_MANAGER (hoặc đã bị đổi vai trò)
     const cskh = makeContext({ 'x-extension-token': signExtensionToken('cskh', 'internal-secret', 3600) }, meta);
     await expect(cskh.guard.canActivate(cskh.context)).rejects.toThrow(ForbiddenException);

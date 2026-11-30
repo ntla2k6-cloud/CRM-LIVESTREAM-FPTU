@@ -2,7 +2,7 @@ import { Injectable, CanActivate, ExecutionContext, UnauthorizedException, Forbi
 import { Reflector } from '@nestjs/core';
 import { timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { EXTENSION_ROLE, verifyExtensionToken } from './extension-token.js';
+import { EXTENSION_ROLES, verifyExtensionToken } from './extension-token.js';
 
 export function safeEqual(a: unknown, b: string | undefined): boolean {
   if (typeof a !== 'string' || !b) return false;
@@ -16,7 +16,7 @@ export function safeEqual(a: unknown, b: string | undefined): boolean {
  * - Proxy Next.js (`/api/backend/*`): gửi `x-internal-key` = INTERNAL_API_KEY và `x-user-role` lấy từ phiên đăng nhập.
  *   Chỉ khi khóa đúng mới tin `x-user-role` — gọi thẳng lên Render thì không giả role được.
  * - Extension Chrome: route có @ExtensionAccess, gửi `x-extension-token` = mã kết nối cá nhân (CRM ký, xem extension-token.ts).
- *   Chỉ tài khoản đang có vai trò LIVE_MANAGER (Quản lý Phiên Live) được đẩy comment.
+ *   Chỉ tài khoản đang có vai trò LIVE_MANAGER hoặc MANAGER được đẩy comment.
  * - Route @Public: ai cũng gọi được.
  * Chưa đặt INTERNAL_API_KEY / EXTENSION_TOKEN → chạy chế độ cũ (tin header) và log cảnh báo, để deploy không làm sập production.
  */
@@ -47,8 +47,8 @@ export class RolesGuard implements CanActivate {
         const userId = verifyExtensionToken(token, internalKey);
         if (!userId) throw new UnauthorizedException('Mã kết nối extension sai hoặc đã hết hạn — lấy mã mới trong CRM (Kết nối LIVE)');
         const user = await this.prisma?.user.findUnique({ where: { id: userId }, select: { role: true } });
-        if (user?.role !== EXTENSION_ROLE) {
-          throw new ForbiddenException('Chỉ tài khoản có vai trò "Quản lý Phiên Live" được đẩy comment từ extension');
+        if (!EXTENSION_ROLES.includes(user?.role ?? '')) {
+          throw new ForbiddenException('Chỉ tài khoản có vai trò "Quản lý Phiên Live" hoặc "Quản lý" được đẩy comment từ extension');
         }
         return true;
       }
