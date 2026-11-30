@@ -16,7 +16,7 @@ export function safeEqual(a: unknown, b: string | undefined): boolean {
  * - Proxy Next.js (`/api/backend/*`): gửi `x-internal-key` = INTERNAL_API_KEY và `x-user-role` lấy từ phiên đăng nhập.
  *   Chỉ khi khóa đúng mới tin `x-user-role` — gọi thẳng lên Render thì không giả role được.
  * - Extension Chrome: route có @ExtensionAccess, gửi `x-extension-token` = mã kết nối cá nhân (CRM ký, xem extension-token.ts).
- *   Chỉ tài khoản đang có vai trò LIVE_MANAGER hoặc MANAGER được đẩy comment.
+ *   Chỉ tài khoản đang có vai trò LIVE_MANAGER, MANAGER hoặc ADMIN được đẩy comment.
  * - Route @Public: ai cũng gọi được.
  * Chưa đặt INTERNAL_API_KEY / EXTENSION_TOKEN → chạy chế độ cũ (tin header) và log cảnh báo, để deploy không làm sập production.
  */
@@ -48,7 +48,7 @@ export class RolesGuard implements CanActivate {
         if (!userId) throw new UnauthorizedException('Mã kết nối extension sai hoặc đã hết hạn — lấy mã mới trong CRM (Kết nối LIVE)');
         const user = await this.prisma?.user.findUnique({ where: { id: userId }, select: { role: true } });
         if (!EXTENSION_ROLES.includes(user?.role ?? '')) {
-          throw new ForbiddenException('Chỉ tài khoản có vai trò "Quản lý Phiên Live" hoặc "Quản lý" được đẩy comment từ extension');
+          throw new ForbiddenException('Chỉ tài khoản có vai trò "Quản lý Phiên Live", "Quản lý" hoặc "Admin" được đẩy comment từ extension');
         }
         return true;
       }

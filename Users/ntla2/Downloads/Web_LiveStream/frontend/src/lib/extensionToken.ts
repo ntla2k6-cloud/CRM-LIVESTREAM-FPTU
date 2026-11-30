@@ -2,7 +2,7 @@ import { createHmac } from 'crypto';
 
 // Cùng định dạng với backend/src/auth/extension-token.ts: `fx1.<payload base64url>.<HMAC-SHA256 bằng INTERNAL_API_KEY>`.
 // Backend kiểm chữ ký + hạn, rồi tra vai trò hiện tại của user (chỉ LIVE_MANAGER được đẩy comment).
-export const EXTENSION_ROLES = ['LIVE_MANAGER', 'MANAGER'];
+export const EXTENSION_ROLES = ['LIVE_MANAGER', 'MANAGER', 'ADMIN'];
 export const EXTENSION_TOKEN_TTL_DAYS = 90;
 
 export function signExtensionToken(userId: string, key: string, ttlSeconds = EXTENSION_TOKEN_TTL_DAYS * 86400, now = Date.now()) {

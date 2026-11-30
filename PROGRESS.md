@@ -40,6 +40,7 @@
 - **Deploy**: Vercel auto deploy từ `main`, backend trên Render.
 
 ## Nhật ký
+- 2026-11-30 — **Admin** cũng lấy mã + đẩy comment extension (EXTENSION_ROLES thêm ADMIN).
 - 2026-11-30 — Vai trò **Quản lý (MANAGER)** cũng lấy được mã kết nối extension và đẩy comment (`EXTENSION_ROLES = [LIVE_MANAGER, MANAGER]` ở backend guard + `/api/extension/token` + thẻ Điều khiển LIVE); cập nhật thông báo 403 trong extension. 70 test.
 - 2026-11-27 — **Sửa lỗi kho quà không bị trừ khi tạo đơn** (đơn chỉ lưu tên quà dạng chữ). Thêm lịch sử kho `GiftMovement` + `Shipment.giftId`: tạo đơn trừ kho (hết hàng báo lỗi), đổi quà/hoàn hàng/xóa đơn hoàn kho, trang Nhận quà cũng trừ; nút **Nhập kho** (số lượng + ghi chú, ghi ai nhập, lúc nào), **Lịch sử** từng quà (nhập/tặng/hoàn/điều chỉnh, tồn sau, đơn), cột Đã nhập/Đã tặng/Tồn kho; sửa số tồn tay = điều chỉnh kiểm kê có lý do. Quà/nhập kho/sửa quà chỉ THU_KHO/MANAGER/ADMIN. 3 test (70).
 - 2026-11-27 — Live thật 27/11: 194 comment về CRM qua extension cài từ trước (laptop cũ); bản tải mới trên laptop khác không chạy. Nguyên nhân nghi nhất: zip có thư mục con `fptu-extension/` → Windows Extract All ra 2 lớp thư mục, chọn lớp ngoài khi Load unpacked → "Manifest file is missing". Sửa: file ở gốc zip + ghi rõ bước cài. Nhật ký thấy 2 lỗi 500 chưa xử lý: VJ_HOST sửa `/staff/10`, ADMIN sửa `/shift/...` (lần 2 thành công).

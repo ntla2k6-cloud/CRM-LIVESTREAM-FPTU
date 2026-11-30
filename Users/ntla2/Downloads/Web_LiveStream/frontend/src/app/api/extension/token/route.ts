@@ -5,12 +5,12 @@ import { logAudit } from '@/lib/audit';
 
 export const dynamic = 'force-dynamic';
 
-// Mã kết nối cá nhân để dán vào popup extension. Chỉ tài khoản "Quản lý Phiên Live" hoặc "Quản lý" lấy được.
+// Mã kết nối cá nhân để dán vào popup extension. Chỉ tài khoản "Quản lý Phiên Live", "Quản lý" hoặc "Admin" lấy được.
 export async function POST(req: NextRequest) {
   const me = await getSessionUser(req);
   if (!me) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
   if (!EXTENSION_ROLES.includes(me.role)) {
-    return NextResponse.json({ error: 'Chỉ tài khoản có vai trò "Quản lý Phiên Live" hoặc "Quản lý" được dùng extension đẩy comment' }, { status: 403 });
+    return NextResponse.json({ error: 'Chỉ tài khoản có vai trò "Quản lý Phiên Live", "Quản lý" hoặc "Admin" được dùng extension đẩy comment' }, { status: 403 });
   }
   const key = process.env.INTERNAL_API_KEY;
   if (!key) return NextResponse.json({ error: 'Server chưa đặt INTERNAL_API_KEY' }, { status: 503 });

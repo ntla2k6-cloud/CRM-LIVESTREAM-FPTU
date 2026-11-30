@@ -10,7 +10,7 @@ const STEPS = [
   'Mở TikTok LIVE trên Chrome, bấm extension FPTU → Bắt đầu.',
 ];
 
-// Tải + cài extension, lấy mã kết nối cá nhân. Chỉ vai trò "Quản lý Phiên Live" hoặc "Quản lý" hoặc "Quản lý" được đẩy comment.
+// Tải + cài extension, lấy mã kết nối cá nhân. Chỉ vai trò "Quản lý Phiên Live", "Quản lý" hoặc "Admin" hoặc "Quản lý" được đẩy comment.
 export function ExtensionConnectCard() {
   const [role, setRole] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -25,7 +25,7 @@ export function ExtensionConnectCard() {
       .catch(() => setRole(null));
   }, []);
 
-  const canPush = role === 'LIVE_MANAGER' || role === 'MANAGER';
+  const canPush = role === 'LIVE_MANAGER' || role === 'MANAGER' || role === 'ADMIN';
 
   const getToken = async () => {
     setLoading(true);
@@ -61,7 +61,7 @@ export function ExtensionConnectCard() {
           <Puzzle className="text-blue-400" size={20} /> Extension bắt comment
         </h2>
         <p className="text-slate-400 text-xs font-medium mb-4 leading-relaxed">
-          Chỉ tài khoản có vai trò <b className="text-white">Quản lý Phiên Live</b> hoặc <b className="text-white">Quản lý</b> được đẩy comment từ extension về CRM.
+          Chỉ tài khoản có vai trò <b className="text-white">Quản lý Phiên Live</b>, <b className="text-white">Quản lý</b> hoặc <b className="text-white">Admin</b> được đẩy comment từ extension về CRM.
         </p>
 
         <a href="/fptu-extension.zip" download
@@ -102,7 +102,7 @@ export function ExtensionConnectCard() {
         ) : (
           <div className="flex items-start gap-2 bg-white/5 rounded-xl p-3 border border-white/10 text-xs text-slate-300">
             <Lock size={14} className="shrink-0 mt-0.5 text-slate-400" />
-            Tài khoản của bạn không có quyền đẩy comment. Nhờ Admin phân vai trò "Quản lý Phiên Live" hoặc "Quản lý" nếu bạn phụ trách bắt comment.
+            Tài khoản của bạn không có quyền đẩy comment. Nhờ Admin phân vai trò "Quản lý Phiên Live", "Quản lý" hoặc "Admin" nếu bạn phụ trách bắt comment.
           </div>
         )}
         {error && <p className="text-xs text-red-300 font-semibold mt-2">{error}</p>}
