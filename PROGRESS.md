@@ -40,6 +40,7 @@
 - **Deploy**: Vercel auto deploy từ `main`, backend trên Render.
 
 ## Nhật ký
+- 2026-11-30 — Thống kê: nút **Xuất Excel comment** cho từng phiên LIVE (CSV có BOM: STT, ngày, giờ, người comment, nội dung, phân loại, cờ comment tuyển sinh; gồm cả minigame, sắp theo thời gian).
 - 2026-11-30 — **Admin** cũng lấy mã + đẩy comment extension (EXTENSION_ROLES thêm ADMIN).
 - 2026-11-30 — Vai trò **Quản lý (MANAGER)** cũng lấy được mã kết nối extension và đẩy comment (`EXTENSION_ROLES = [LIVE_MANAGER, MANAGER]` ở backend guard + `/api/extension/token` + thẻ Điều khiển LIVE); cập nhật thông báo 403 trong extension. 70 test.
 - 2026-11-27 — **Sửa lỗi kho quà không bị trừ khi tạo đơn** (đơn chỉ lưu tên quà dạng chữ). Thêm lịch sử kho `GiftMovement` + `Shipment.giftId`: tạo đơn trừ kho (hết hàng báo lỗi), đổi quà/hoàn hàng/xóa đơn hoàn kho, trang Nhận quà cũng trừ; nút **Nhập kho** (số lượng + ghi chú, ghi ai nhập, lúc nào), **Lịch sử** từng quà (nhập/tặng/hoàn/điều chỉnh, tồn sau, đơn), cột Đã nhập/Đã tặng/Tồn kho; sửa số tồn tay = điều chỉnh kiểm kê có lý do. Quà/nhập kho/sửa quà chỉ THU_KHO/MANAGER/ADMIN. 3 test (70).

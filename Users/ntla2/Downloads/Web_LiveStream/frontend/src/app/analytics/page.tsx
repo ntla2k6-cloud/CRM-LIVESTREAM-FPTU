@@ -1,6 +1,7 @@
 "use client"
 import React, { useState, useEffect } from 'react';
 import { connectSocket } from '@/lib/socket';
+import { toCsv } from '@/lib/trackingImport';
 import {
   Activity, Calendar, Clock, Users, Play, Trophy, MessageSquare, Filter, Search, ChevronRight, Video, Target, CheckCircle2, Download, Gift, Phone
 } from "lucide-react";
@@ -24,6 +25,31 @@ export default function AnalyticsPage() {
   const [crmComments, setCrmComments] = useState<any[]>([]);
   const [gifts, setGifts] = useState<any[]>([]);
   const [topGifters, setTopGifters] = useState<any[]>([]);
+  // Toàn bộ comment của phiên (kể cả minigame) để xuất Excel
+  const [allRaw, setAllRaw] = useState<any[]>([]);
+  const [notice, setNotice] = useState<{ msg: string; ok: boolean } | null>(null);
+  const showNotice = (msg: string, ok = true) => { setNotice({ msg, ok }); setTimeout(() => setNotice(null), 3000); };
+
+  const exportComments = () => {
+    const s = sessions.find((x) => x.id === activeSession);
+    if (!s || allRaw.length === 0) { showNotice('Phiên này chưa có comment để xuất', false); return; }
+    const rows = [...allRaw].sort((a, b) => String(a.time).localeCompare(String(b.time)));
+    const csv = toCsv([
+      ['STT', 'Ngày', 'Giờ', 'Người comment', 'Nội dung', 'Phân loại', 'Comment tuyển sinh (CRM)'],
+      ...rows.map((c, i) => {
+        const d = new Date(c.time);
+        const ok = !isNaN(d.getTime());
+        return [i + 1, ok ? d.toLocaleDateString('vi-VN') : '', ok ? d.toLocaleTimeString('vi-VN') : '', c.user, c.content, c.intent, c.isCrm ? 'Có' : ''];
+      }),
+    ]);
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `comment_${String(s.name).replace(/[\\/:*?"<>|@\s]+/g, '_')}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showNotice(`Đã xuất ${rows.length} comment`);
+  };
 
   useEffect(() => {
     // Tải danh sách phiên live từ DB
@@ -94,6 +120,7 @@ export default function AnalyticsPage() {
           time: c.time
         }));
 
+        setAllRaw(allComments);
         setMinigameComments(mg);
         setGeneralComments(gen);
         setCrmComments(gen.filter((c: any) => c.isCrm));
@@ -105,6 +132,9 @@ export default function AnalyticsPage() {
 
   return (
     <div className="flex h-full flex-col bg-slate-50 font-sans">
+      {notice && (
+        <div className={`fixed top-4 left-1/2 -translate-x-1/2 z-[100] px-4 py-2.5 rounded-xl shadow-lg text-sm font-bold text-white ${notice.ok ? 'bg-[#00A859]' : 'bg-red-500'}`}>{notice.msg}</div>
+      )}
 
       {/* HEADER */}
       <div className="h-[88px] bg-white border-b border-slate-200 px-8 flex flex-col justify-center shrink-0 shadow-sm z-10">
@@ -177,7 +207,16 @@ export default function AnalyticsPage() {
         {/* RIGHT PANEL: SESSION DETAILS & COMMENTS */}
         <div className="flex-1 flex flex-col h-full bg-slate-50/50 overflow-hidden">
           <div className="p-8 pb-4 shrink-0">
-            <h2 className="text-xl font-black text-slate-900 tracking-tight mb-6">Chi tiết Phiên LIVE {sessions.find(s => s.id === activeSession)?.name}</h2>
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+              <h2 className="text-xl font-black text-slate-900 tracking-tight">Chi tiết Phiên LIVE {sessions.find(s => s.id === activeSession)?.name}</h2>
+              <button
+                onClick={exportComments}
+                disabled={!activeSession}
+                className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[#00A859] text-white text-sm font-bold hover:bg-[#008f4c] disabled:opacity-50 transition-colors"
+              >
+                <Download size={16} /> Xuất Excel comment ({allRaw.length})
+              </button>
+            </div>
 
             <div className="flex bg-slate-100 p-1 rounded-xl w-fit mb-4">
               <button onClick={() => setActiveTab('CRM')} className={`flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-bold transition-all ${activeTab === 'CRM' ? 'bg-white text-[#005691] shadow-sm' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-200/50'}`}>
