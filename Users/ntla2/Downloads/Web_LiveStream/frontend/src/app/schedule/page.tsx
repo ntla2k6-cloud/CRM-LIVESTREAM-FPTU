@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 
 import { ShiftAPI, StaffAPI } from '@/lib/api';
+import PayrollTab from './PayrollTab';
 
 // DỮ LIỆU MẪU
 const STAFF_ROLES = [
@@ -92,9 +93,6 @@ export default function SchedulePage() {
   // STATE: Đội hình đăng ký — { shiftId: [staffId, ...] }
   const [registrations, setRegistrations] = useState<Record<number, string[]>>({});
 
-  // STATE: Bảng lương override
-  const [payrollMonth, setPayrollMonth] = useState('ALL');
-  const [payrollOverrides, setPayrollOverrides] = useState<any>({});
 
   // STATE: Drawer phân công
   const [selectedShift, setSelectedShift] = useState<any | null>(null);
@@ -247,104 +245,6 @@ export default function SchedulePage() {
     }
   };
 
-  const handlePayrollChange = (staffId: any, field: string, value: any) => {
-    setPayrollOverrides((prev: any) => ({
-      ...prev,
-      [staffId]: {
-        ...(prev[staffId] || {}),
-        [field]: value
-      }
-    }));
-  };
-
-  // Tính toán bảng lương động
-  const payrollData = useMemo(() => {
-    return staffList.map(staff => {
-      const overrides = payrollOverrides[staff.id] || {};
-      
-      const shiftsWorked = shifts.filter(s => s.assigned?.includes(staff.id));
-      const totalShifts = shiftsWorked.length;
-      
-      const rate = overrides.rate !== undefined ? overrides.rate : 300000;
-      const basePay = totalShifts * rate;
-      const bonus = overrides.bonus !== undefined ? overrides.bonus : 0;
-      const totalEarned = basePay + bonus;
-      
-      const paid = overrides.paid !== undefined ? overrides.paid : 0;
-      const debt = totalEarned - paid;
-
-      let status = overrides.status || 'Chưa thanh toán';
-      if (overrides.status !== 'Thanh toán Tùy chỉnh') {
-        if (paid === 0 && totalEarned > 0) status = 'Chưa thanh toán';
-        else if (paid > 0 && paid < totalEarned) status = 'Thanh toán 1 phần';
-        else if (paid >= totalEarned && totalEarned > 0) status = 'Đã thanh toán';
-      }
-
-      return {
-        ...staff,
-        shiftsWorked: totalShifts,
-        rate,
-        basePay,
-        bonus,
-        totalEarned,
-        paid,
-        debt,
-        status
-      };
-    }).filter(p => payrollMonth === 'ALL' || p.shiftsWorked > 0);
-  }, [shifts, payrollOverrides, payrollMonth]);
-
-  const totalBudget = payrollData.reduce((sum, p) => sum + p.totalEarned, 0);
-  const totalPaid = payrollData.reduce((sum, p) => sum + p.paid, 0);
-
-  const handleSavePayroll = async () => {
-    if (Object.keys(payrollOverrides).length === 0) {
-      showToast('Không có thay đổi nào để lưu!', 'success');
-      return;
-    }
-    
-    try {
-      const promises = Object.entries(payrollOverrides).map(async ([staffId, data]: [string, any]) => {
-        if (data.rate !== undefined) {
-          await StaffAPI.update(staffId, { rate: data.rate });
-        }
-      });
-      await Promise.all(promises);
-      
-      showToast('Đã lưu Cập nhật Đơn giá Lương vào Database!', 'success');
-      fetchData(); // Refresh to get real rates
-    } catch (err: any) {
-      console.error(err);
-      showToast('Lỗi khi lưu bảng lương: ' + (err.message || ''));
-    }
-  };
-
-  const handleExportPayroll = () => {
-    if (payrollData.length === 0) return;
-    const header = ['Tên nhân sự', 'Vai trò', 'Giờ làm', 'Lương/Giờ', 'Thưởng', 'Tổng thu nhập', 'Đã thanh toán', 'Trạng thái'];
-    const csvContent = "\uFEFF" + [
-      header.join(','),
-      ...payrollData.map(p => [
-        `"${p.name}"`, 
-        `"${p.role}"`, 
-        p.hours, 
-        p.rate, 
-        p.bonus, 
-        p.totalEarned, 
-        p.paid, 
-        `"${p.status}"`
-      ].join(','))
-    ].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', `Bang_Luong_${payrollMonth}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
-
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-slate-50 font-sans relative overflow-hidden h-full">
       
@@ -395,19 +295,7 @@ export default function SchedulePage() {
               <Plus size={16} /> Tạo ca trực mới
             </button>
           )}
-          
-          {activeTab === 'PAYROLL' && sessionUser?.role === 'ADMIN' && (
-            <>
-              {isAdminOrProducer && (
-                <button onClick={handleSavePayroll} className="flex items-center gap-2 px-5 py-2.5 bg-[#005691] hover:bg-[#004070] rounded-xl text-sm font-bold text-white shadow-md shadow-blue-900/20 transition-all hover:-translate-y-0.5">
-                  <Save size={16} /> Lưu Thay Đổi
-                </button>
-              )}
-              <button onClick={handleExportPayroll} className="flex items-center gap-2 px-5 py-2.5 bg-[#00A859] hover:bg-[#00904c] rounded-xl text-sm font-bold text-white shadow-md shadow-green-900/20 transition-all hover:-translate-y-0.5">
-                <Download size={16} /> Xuất Excel
-              </button>
-            </>
-          )}
+
         </div>
       </div>
 
@@ -592,202 +480,9 @@ export default function SchedulePage() {
             </div>
           )}
 
-          {/* TAB 2: PAYROLL VIEW */}
+          {/* TAB 2: BẢNG NGHIỆM THU (chỉ Quản trị viên) */}
           {activeTab === 'PAYROLL' && sessionUser?.role === 'ADMIN' && (
-            <div className="animate-in fade-in duration-500 flex flex-col gap-6">
-              
-              {/* Thống kê Tổng quan (Summary Cards) */}
-              <div className="grid grid-cols-3 gap-4">
-                <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-2xl bg-blue-50 text-[#005691] flex items-center justify-center shrink-0">
-                    <FileText size={24} />
-                  </div>
-                  <div>
-                    <p className="text-[11px] font-black text-slate-400 uppercase tracking-wider mb-1">Tổng Lương Cần Trả</p>
-                    <p className="text-2xl font-black text-slate-900">{totalBudget.toLocaleString('vi-VN')} ₫</p>
-                  </div>
-                </div>
-                
-                <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-2xl bg-green-50 text-[#00A859] flex items-center justify-center shrink-0">
-                    <CheckCircle2 size={24} />
-                  </div>
-                  <div>
-                    <p className="text-[11px] font-black text-slate-400 uppercase tracking-wider mb-1">Đã Thanh Toán</p>
-                    <p className="text-2xl font-black text-[#00A859]">{totalPaid.toLocaleString('vi-VN')} ₫</p>
-                  </div>
-                </div>
-
-                <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm flex items-center gap-4 relative overflow-hidden">
-                  <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${totalBudget - totalPaid > 0 ? 'bg-red-50 text-red-500' : 'bg-slate-50 text-slate-400'}`}>
-                    <AlertCircle size={24} />
-                  </div>
-                  <div>
-                    <p className="text-[11px] font-black text-slate-400 uppercase tracking-wider mb-1">Tổng Dư Nợ</p>
-                    <p className={`text-2xl font-black ${totalBudget - totalPaid > 0 ? 'text-red-500' : 'text-slate-900'}`}>
-                      {(totalBudget - totalPaid).toLocaleString('vi-VN')} ₫
-                    </p>
-                  </div>
-                  {totalBudget - totalPaid > 0 && <div className="absolute top-0 right-0 w-16 h-16 bg-red-500/10 rounded-bl-full pointer-events-none"></div>}
-                </div>
-              </div>
-
-              <div className="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
-                <div className="p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
-                  <div className="flex gap-3 items-center">
-                    <h3 className="font-black text-slate-800 text-sm flex items-center gap-2">
-                      <DollarSign size={16} className="text-[#00A859]" /> Bảng Kê Chi Tiết
-                    </h3>
-                  </div>
-                  <select 
-                    value={payrollMonth}
-                    onChange={e => setPayrollMonth(e.target.value)}
-                    className="bg-white border border-slate-200 text-slate-700 font-bold text-xs rounded-xl px-4 py-2 outline-none focus:ring-2 focus:ring-[#00A859]/20 shadow-sm cursor-pointer hover:bg-slate-50 transition-colors"
-                  >
-                    <option value="9/2026">Tháng 9/2026</option>
-                    <option value="8/2026">Tháng 8/2026</option>
-                    <option value="ALL">Tất cả các tháng (Lũy kế)</option>
-                  </select>
-                </div>
-
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse min-w-[1200px]">
-                    <thead>
-                      <tr className="bg-slate-50/80 text-slate-500 text-[10px] font-black uppercase tracking-widest">
-                        <th className="p-4 border-b border-slate-100 w-[250px]">Nhân sự</th>
-                        <th className="p-4 border-b border-slate-100 text-center w-[80px]">Số Ca</th>
-                        <th className="p-4 border-b border-slate-100 w-[140px]">Đơn Giá / Ca</th>
-                        <th className="p-4 border-b border-slate-100 w-[140px]">Thưởng (Bonus)</th>
-                        <th className="p-4 border-b border-slate-100 w-[160px] text-[#005691]">Tổng Thu Nhập</th>
-                        <th className="p-4 border-b border-slate-100 w-[160px] text-green-600 bg-green-50/30">Đã Thanh Toán</th>
-                        <th className="p-4 border-b border-slate-100 text-right pr-6">Trạng Thái</th>
-                      </tr>
-                    </thead>
-                    <tbody className="text-sm">
-                      {payrollData.map((staff, idx) => {
-                        const avatarBg = getRoleBadge(staff.role).split(' ')[0].replace('100', '500');
-                        return (
-                          <tr key={idx} className="border-b border-slate-50 hover:bg-slate-50/50 transition-colors group">
-                            
-                            {/* NHÂN SỰ */}
-                            <td className="p-4">
-                              <div className="flex items-center gap-3">
-                                <div className={`w-9 h-9 rounded-full flex items-center justify-center text-white text-[11px] font-black shadow-inner shrink-0 ${avatarBg}`}>
-                                  {staff.name.split(' ').pop()?.[0]}
-                                </div>
-                                <div>
-                                  <p className="font-bold text-slate-900 leading-none mb-1.5">{staff.name}</p>
-                                  <span className={`px-2 py-0.5 rounded-[4px] text-[9px] font-black uppercase border ${getRoleBadge(staff.role)}`}>
-                                    {staff.role}
-                                  </span>
-                                </div>
-                              </div>
-                            </td>
-                            
-                            {/* SỐ CA */}
-                            <td className="p-4 text-center">
-                              <div className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-orange-50 text-[#F58220] font-black">
-                                {staff.shiftsWorked}
-                              </div>
-                            </td>
-                            
-                            {/* ĐƠN GIÁ */}
-                            <td className="p-4">
-                              {payrollMonth === 'ALL' ? (
-                                <span className="font-bold text-slate-600">{staff.rate.toLocaleString('vi-VN')} ₫</span>
-                              ) : (
-                                <div className="relative flex items-center">
-                                  <input 
-                                    type="number" 
-                                    value={staff.rate || ''}
-                                    placeholder="0"
-                                    onChange={e => handlePayrollChange(staff.id, 'rate', parseInt(e.target.value) || 0)}
-                                    className="w-28 bg-transparent border border-transparent hover:border-slate-200 focus:border-[#005691] focus:bg-white rounded-lg px-3 py-1.5 font-bold text-slate-700 outline-none transition-all placeholder-slate-300"
-                                  />
-                                  <span className="absolute right-3 text-slate-400 text-xs font-bold pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity">₫</span>
-                                </div>
-                              )}
-                            </td>
-                            
-                            {/* BONUS */}
-                            <td className="p-4">
-                              {payrollMonth === 'ALL' ? (
-                                <span className="font-bold text-slate-600">{staff.bonus.toLocaleString('vi-VN')} ₫</span>
-                              ) : (
-                                <div className="relative flex items-center">
-                                  <input 
-                                    type="number" 
-                                    value={staff.bonus || ''}
-                                    placeholder="0"
-                                    onChange={e => handlePayrollChange(staff.id, 'bonus', parseInt(e.target.value) || 0)}
-                                    className="w-28 bg-transparent border border-transparent hover:border-slate-200 focus:border-[#005691] focus:bg-white rounded-lg px-3 py-1.5 font-bold text-slate-700 outline-none transition-all placeholder-slate-300"
-                                  />
-                                  <span className="absolute right-3 text-slate-400 text-xs font-bold pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity">₫</span>
-                                </div>
-                              )}
-                            </td>
-                            
-                            {/* TỔNG THU NHẬP */}
-                            <td className="p-4">
-                              <span className="font-black text-[#005691] text-[15px]">{staff.totalEarned.toLocaleString('vi-VN')} ₫</span>
-                            </td>
-                            
-                            {/* ĐÃ THANH TOÁN */}
-                            <td className="p-4 bg-green-50/10">
-                              {payrollMonth === 'ALL' ? (
-                                <span className="font-black text-[#00A859]">{staff.paid.toLocaleString('vi-VN')} ₫</span>
-                              ) : (
-                                <div className="relative flex items-center">
-                                  <input 
-                                    type="number" 
-                                    value={staff.paid || ''}
-                                    placeholder="0"
-                                    onChange={e => handlePayrollChange(staff.id, 'paid', parseInt(e.target.value) || 0)}
-                                    className="w-28 bg-transparent border border-transparent hover:border-green-200 focus:border-[#00A859] focus:bg-white rounded-lg px-3 py-1.5 font-black text-[#00A859] outline-none transition-all placeholder-green-200"
-                                  />
-                                  <span className="absolute right-3 text-green-500 text-xs font-bold pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity">₫</span>
-                                </div>
-                              )}
-                            </td>
-                            
-                            {/* TRẠNG THÁI & NỢ */}
-                            <td className="p-4 pr-6 text-right">
-                              <div className="flex flex-col items-end gap-1.5 justify-center">
-                                <div className="relative inline-block">
-                                  <select 
-                                    value={staff.status}
-                                    onChange={e => handlePayrollChange(staff.id, 'status', e.target.value)}
-                                    className={`appearance-none text-[11px] font-black uppercase tracking-wider rounded-lg pl-3 pr-8 py-1.5 outline-none cursor-pointer border transition-colors shadow-sm ${
-                                      staff.status === 'Đã thanh toán' ? 'bg-[#00A859] text-white border-[#00A859]' : 
-                                      staff.status === 'Chưa thanh toán' ? 'bg-red-500 text-white border-red-500' :
-                                      'bg-[#F58220] text-white border-[#F58220]'
-                                    }`}
-                                  >
-                                    <option value="Chưa thanh toán">Chưa thanh toán</option>
-                                    <option value="Thanh toán 1 phần">Thanh toán 1 phần</option>
-                                    <option value="Đã thanh toán">Đã thanh toán</option>
-                                    <option value="Thanh toán Tùy chỉnh">Tùy chỉnh tay</option>
-                                  </select>
-                                  <div className="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-white opacity-80">
-                                    <svg className="w-3 h-3 fill-current" viewBox="0 0 20 20"><path d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd" fillRule="evenodd"></path></svg>
-                                  </div>
-                                </div>
-                                
-                                {staff.debt > 0 && (
-                                  <span className="text-[10px] font-black text-red-500 flex items-center gap-1 bg-red-50 px-2 py-0.5 rounded border border-red-100">
-                                    NỢ: {staff.debt.toLocaleString('vi-VN')} ₫
-                                  </span>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
+            <PayrollTab staffList={staffList} shifts={shifts} notify={showToast} getRoleBadge={getRoleBadge} />
           )}
 
         </div>

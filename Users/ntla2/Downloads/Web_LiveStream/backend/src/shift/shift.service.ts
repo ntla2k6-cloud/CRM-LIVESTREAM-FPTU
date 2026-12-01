@@ -56,7 +56,11 @@ export class ShiftService {
       color: s.color,
       status: s.status,
       assignments: s.assignments,
-      registered: s.registered ? JSON.parse(s.registered) : []
+      registered: s.registered ? JSON.parse(s.registered) : [],
+      // Tháng/năm của ca (lịch + bảng nghiệm thu lọc theo tháng)
+      scheduledAt: s.scheduledAt,
+      month: s.scheduledAt ? s.scheduledAt.getUTCMonth() + 1 : undefined,
+      year: s.scheduledAt ? s.scheduledAt.getUTCFullYear() : undefined,
     }));
   }
 
