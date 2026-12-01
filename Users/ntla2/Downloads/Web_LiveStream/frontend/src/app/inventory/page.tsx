@@ -6,6 +6,7 @@ import {
   Calendar, Copy, ExternalLink, FileText, AlertTriangle, Mail, Link2, ArrowDownToLine
 } from "lucide-react";
 import { api } from '@/lib/api';
+import TikTokChatButton from '@/components/TikTokChatButton';
 import { parseTrackingFile, toCsv, ADMIN_FILE_HEADER, type TrackingRow } from '@/lib/trackingImport';
 import { printLabels, esc, trackingLink, LABEL_LAYOUTS, type LabelLayout } from '@/lib/labels';
 import { PROGRAMS, SENDER_ADDRESS, programOf } from '@/lib/programs';
@@ -728,7 +729,7 @@ export default function InventoryPage() {
                     <div className="col-span-3">
                       <span className="font-bold text-sm text-slate-900 block">{order.recipient || order.recipientName}</span>
                       <span className="text-xs font-bold text-[#F58220]">{order.phone}</span>
-                      {order.tiktokAccount && <span className="block text-[11px] font-semibold text-slate-500">@{order.tiktokAccount}</span>}
+                      {order.tiktokAccount && <span className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">@{order.tiktokAccount} <TikTokChatButton handle={order.tiktokAccount} size="xs" label="Nhắn" /></span>}
                       {order.congratsSentAt && <span className="inline-block mt-1 text-[10px] font-bold text-green-700 bg-green-50 border border-green-200 rounded px-1.5 py-0.5">✉️ Đã gửi mail chúc mừng</span>}
                       {order.recipientEmail && <span className="text-[10px] text-slate-400 block truncate">{order.recipientEmail}</span>}
                     </div>

@@ -5,6 +5,7 @@ import {
 , ArrowLeft } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { connectSocket } from '@/lib/socket';
+import TikTokChatButton from '@/components/TikTokChatButton';
 import { fetchApi } from '@/lib/api';
 
 let socket: any;
@@ -866,7 +867,10 @@ export default function LiveControlPage() {
                         </div>
                         <div className="text-right">
                           <p className="text-sm font-black text-slate-800 mb-0.5">Đáp án: {user.answer}</p>
-                          <span className="text-[9px] font-black text-[#00A859] bg-green-50 px-2 py-0.5 rounded border border-green-100">Hợp Lệ</span>
+                          <div className="flex items-center justify-end gap-1.5">
+                            <span className="text-[9px] font-black text-[#00A859] bg-green-50 px-2 py-0.5 rounded border border-green-100">Hợp Lệ</span>
+                            <TikTokChatButton handle={user.name} size="xs" label="Nhắn" />
+                          </div>
                         </div>
                       </div>
                     ))}
@@ -883,7 +887,10 @@ export default function LiveControlPage() {
                             <p className="text-[10px] font-bold text-slate-400">Tốc độ: {user.speed}</p>
                           </div>
                         </div>
-                        <span className="text-[10px] font-bold text-slate-500">{user.answer}</span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[10px] font-bold text-slate-500">{user.answer}</span>
+                          <TikTokChatButton handle={user.name} size="xs" label="Nhắn" />
+                        </div>
                       </div>
                     ))}
 

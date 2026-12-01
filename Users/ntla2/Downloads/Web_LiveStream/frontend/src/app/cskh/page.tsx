@@ -5,6 +5,7 @@ import {
   ChevronRight, Users, Flame, UserCheck, PhoneCall, CheckCircle2, X, Save, Edit3, Tag, Package, Download, List, LayoutGrid, Plus, Trash2, GraduationCap
 } from "lucide-react";
 import { api } from '@/lib/api';
+import TikTokChatButton from '@/components/TikTokChatButton';
 
 // Mã ý định do comment-engine (backend) gắn → nhãn tiếng Việt cho CSKH
 const INTENT_LABELS: Record<string, string> = {
@@ -448,6 +449,7 @@ export default function CSKHBoardPage() {
                     <td className="py-4 px-6">
                       <div className="text-sm font-bold text-[#005691]">{lead.phone}</div>
                       <div className="text-[11px] font-semibold text-slate-400">{lead.tiktok}</div>
+                      {lead.tiktok && <div className="mt-1"><TikTokChatButton handle={lead.tiktok} size="xs" /></div>}
                     </td>
                     <td className="py-4 px-6">
                       <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold" style={{ backgroundColor: `${colInfo.color}15`, color: colInfo.color }}>
@@ -509,6 +511,7 @@ export default function CSKHBoardPage() {
                   <p className="text-xs font-bold text-slate-400 mt-1 flex items-center gap-2">
                     <span className="bg-slate-200 text-slate-600 px-2 py-0.5 rounded text-[10px]">{selectedLead.tiktok}</span>
                     {selectedLead.phone}
+                    <TikTokChatButton handle={selectedLead.tiktok} size="xs" />
                   </p>
                 </div>
               </div>
