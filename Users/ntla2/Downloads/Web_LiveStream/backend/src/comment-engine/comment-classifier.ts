@@ -1,5 +1,7 @@
 // Phân loại comment livestream: QUIZ / LEAD / ADMISSION / SPAM / QUESTION / CHAT,
 // đồng thời bóc tách SĐT và ngành quan tâm. Hàm thuần để test được.
+// Bộ keyword: lead-keywords.ts (từ file Excel "Bộ keyword thu lead từ livestream tiktok").
+import { KEYWORD_GROUPS, SLANG } from './lead-keywords.js';
 
 export interface CommentClassification {
   category: string;
@@ -7,39 +9,68 @@ export interface CommentClassification {
   score: number;
   phone: string | null;
   major: string | null;
+  /** Mọi nhóm nhu cầu/tâm lý khớp (intent chính = nhóm điểm cao nhất) */
+  tags: string[];
 }
 
 // Điểm >= 80 được coi là lead nóng (CSKH hiển thị "HOT")
 export const HOT_LEAD_SCORE = 80;
+// Từ điểm này comment là LEAD (nhu cầu rõ ràng), thấp hơn là ADMISSION
+const LEAD_CATEGORY_SCORE = 30;
 
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
 // Ranh giới từ cho tiếng Việt: \b của JS không hiểu chữ có dấu
 const W = (body: string) => new RegExp(`(?:^|[^\\p{L}\\p{N}])(?:${body})(?=$|[^\\p{L}\\p{N}])`, 'iu');
 
-const LEAD_PATTERNS: Array<{ regex: RegExp; intent: string; score: number }> = [
-  { regex: W('số điện thoại|so dien thoai|sđt|sdt|zalo|liên hệ|lien he|tư vấn|tu van|inbox|ib'), intent: 'ADMISSION_CONTACT', score: 50 },
-  { regex: W('đăng ký|dang ky|đăng kí|dang ki|dk|đk|nộp hồ sơ|nop ho so'), intent: 'ADMISSION_REGISTER', score: 30 },
-  { regex: W('học phí|hoc phi|tiền học|tien hoc|bao nhiêu tiền|bao nhieu tien|học bổng|hoc bong'), intent: 'ADMISSION_TUITION', score: 20 },
-  { regex: W('điều kiện|dieu kien|xét tuyển|xet tuyen|học bạ|hoc ba|điểm chuẩn|diem chuan'), intent: 'ADMISSION_REQUIREMENT', score: 10 },
-  { regex: W('ký túc xá|ky tuc xa|ktx'), intent: 'ADMISSION_DORM', score: 10 },
-  { regex: W('ngành|nganh'), intent: 'ADMISSION_MAJOR', score: 10 },
-];
+/** Bỏ dấu tiếng Việt: "Học phí" → "hoc phi" */
+export const stripAccents = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
+const hasAccent = (s: string) => stripAccents(s) !== s;
 
-const MAJORS: Array<{ regex: RegExp; name: string }> = [
+// Từ không dấu dễ trùng nghĩa với từ thường ("đầu ra" ≈ "đâu ra") → chỉ khớp khi gõ có dấu
+const ACCENT_ONLY = new Set(['đầu ra']);
+
+type Matcher = { accented?: RegExp; plain?: RegExp };
+function compile(keyword: string): Matcher {
+  const kw = keyword.toLowerCase().trim();
+  const plain = stripAccents(kw);
+  if (!hasAccent(kw)) return { plain: W(escapeRe(plain)) };
+  // Có dấu: luôn khớp bản có dấu; bản không dấu chỉ khi đủ dài để không trùng từ khác ("đậu" ≠ "đâu", "võ" ≠ "vợ")
+  return { accented: W(escapeRe(kw)), plain: plain.length >= 6 && !ACCENT_ONLY.has(kw) ? W(escapeRe(plain)) : undefined };
+}
+
+const GROUPS = KEYWORD_GROUPS.map((g) => ({ ...g, matchers: g.keywords.map(compile) }));
+const SLANG_RE = SLANG.map(([from, to]) => ({ re: new RegExp(`(?:^|(?<=[^\\p{L}\\p{N}]))(?:${from.map(escapeRe).join('|')})(?=$|[^\\p{L}\\p{N}])`, 'giu'), to }));
+
+/** Chữ thường có dấu + bản không dấu đã thay viết tắt (hp → hoc phi, ko → khong, fptu → fpt…) */
+function prepare(text: string) {
+  const accented = text.toLowerCase().normalize('NFC').trim();
+  let plain = stripAccents(accented);
+  for (const { re, to } of SLANG_RE) plain = plain.replace(re, to);
+  return { accented, plain };
+}
+
+const matches = (m: Matcher, t: { accented: string; plain: string }) => (m.accented?.test(t.accented) ?? false) || (m.plain?.test(t.plain) ?? false);
+
+const MAJORS = ([
   // "ai" trần là đại từ ("ai biết...") nên chỉ nhận khi đi kèm ngữ cảnh ngành học
-  { regex: W('trí tuệ nhân tạo|tri tue nhan tao|ngành ai|nganh ai|học ai|hoc ai|ai-iot|a\\.i'), name: 'Trí tuệ nhân tạo' },
-  { regex: W('kỹ thuật phần mềm|ky thuat phan mem|ktpm|software'), name: 'Kỹ thuật phần mềm' },
-  { regex: W('an toàn thông tin|an toan thong tin|attt|cyber ?security'), name: 'An toàn thông tin' },
-  { regex: W('cntt|công nghệ thông tin|cong nghe thong tin|it'), name: 'Công nghệ thông tin' },
-  { regex: W('thiết kế đồ họa|thiet ke do hoa|đồ họa|do hoa|design|tkđh'), name: 'Thiết kế đồ họa' },
-  { regex: W('marketing|digital marketing'), name: 'Digital Marketing' },
-  { regex: W('quản trị kinh doanh|quan tri kinh doanh|qtkd|kinh doanh|kinh tế|kinh te|business'), name: 'Quản trị kinh doanh' },
-  { regex: W('ngôn ngữ anh|ngon ngu anh|tiếng anh|tieng anh'), name: 'Ngôn ngữ Anh' },
-  { regex: W('ngôn ngữ nhật|ngon ngu nhat|tiếng nhật|tieng nhat'), name: 'Ngôn ngữ Nhật' },
-  { regex: W('ngôn ngữ hàn|ngon ngu han|tiếng hàn|tieng han'), name: 'Ngôn ngữ Hàn' },
-  { regex: W('truyền thông|truyen thong|đa phương tiện|da phuong tien|media'), name: 'Truyền thông đa phương tiện' },
-  { regex: W('logistics|chuỗi cung ứng|chuoi cung ung'), name: 'Logistics' },
-  { regex: W('ô tô|o to|vi mạch|vi mach|bán dẫn|ban dan|iot'), name: 'Kỹ thuật (Ô tô/Vi mạch/IoT)' },
-];
+  { keywords: ['trí tuệ nhân tạo', 'ngành ai', 'học ai', 'ai-iot', 'a.i'], name: 'Trí tuệ nhân tạo' },
+  { keywords: ['kỹ thuật phần mềm', 'ktpm', 'software', 'lập trình', 'coding'], name: 'Kỹ thuật phần mềm' },
+  { keywords: ['an toàn thông tin', 'attt', 'cybersecurity', 'cyber security', 'bảo mật'], name: 'An toàn thông tin' },
+  { keywords: ['cntt', 'công nghệ thông tin', 'it'], name: 'Công nghệ thông tin' },
+  { keywords: ['thiết kế đồ họa', 'đồ họa', 'design', 'graphic design', 'tkđh', 'tkdh', 'mỹ thuật'], name: 'Thiết kế đồ họa' },
+  { keywords: ['digital marketing', 'marketing', 'mkt'], name: 'Digital Marketing' },
+  { keywords: ['kinh doanh quốc tế', 'kdqt'], name: 'Kinh doanh quốc tế' },
+  { keywords: ['thương mại điện tử', 'tmđt', 'tmdt'], name: 'Thương mại điện tử' },
+  { keywords: ['tài chính', 'fintech'], name: 'Tài chính' },
+  { keywords: ['quản trị kinh doanh', 'qtkd', 'kinh doanh', 'kinh tế', 'business'], name: 'Quản trị kinh doanh' },
+  { keywords: ['ngôn ngữ anh', 'tiếng anh'], name: 'Ngôn ngữ Anh' },
+  { keywords: ['ngôn ngữ nhật', 'tiếng nhật'], name: 'Ngôn ngữ Nhật' },
+  { keywords: ['ngôn ngữ hàn', 'tiếng hàn'], name: 'Ngôn ngữ Hàn' },
+  { keywords: ['ngôn ngữ trung', 'tiếng trung'], name: 'Ngôn ngữ Trung' },
+  { keywords: ['truyền thông đa phương tiện', 'đa phương tiện', 'multimedia', 'truyền thông', 'media'], name: 'Truyền thông đa phương tiện' },
+  { keywords: ['logistics', 'chuỗi cung ứng'], name: 'Logistics' },
+  { keywords: ['ô tô', 'vi mạch', 'bán dẫn', 'iot'], name: 'Kỹ thuật (Ô tô/Vi mạch/IoT)' },
+] as Array<{ keywords: string[]; name: string }>).map((m) => ({ ...m, matchers: m.keywords.map(compile) }));
 
 const PHONE_SCORE = 80;
 
@@ -56,11 +87,12 @@ export function extractPhone(text: string): string | null {
 }
 
 export function extractMajor(text: string): string | null {
-  return MAJORS.find((m) => m.regex.test(text))?.name ?? null;
+  const t = prepare(text);
+  return MAJORS.find((m) => m.matchers.some((x) => matches(x, t)))?.name ?? null;
 }
 
 export function classifyComment(text: string): CommentClassification {
-  const none = { phone: null, major: null };
+  const none = { phone: null, major: null, tags: [] as string[] };
   if (!text) return { category: 'CHAT', intent: null, score: 0, ...none };
   const normalized = text.toLowerCase().trim();
 
@@ -69,28 +101,30 @@ export function classifyComment(text: string): CommentClassification {
     return { category: 'QUIZ', intent: 'ANSWER', score: 0, ...none };
   }
 
+  const t = prepare(text);
   const phone = extractPhone(normalized);
-  const major = extractMajor(normalized);
+  const major = extractMajor(text);
 
   let score = 0;
   let intent: string | null = null;
-  for (const p of LEAD_PATTERNS) {
-    if (p.regex.test(normalized) && p.score > score) {
-      score = p.score;
-      intent = p.intent;
-    }
+  const tags: string[] = [];
+  for (const g of GROUPS) {
+    if (!g.matchers.some((m) => matches(m, t))) continue;
+    tags.push(g.intent);
+    if (g.score > score) { score = g.score; intent = g.intent; }
   }
   if (!intent && major) {
-    score = 10;
+    score = 15;
     intent = 'ADMISSION_MAJOR';
+    tags.push(intent);
   }
 
   if (phone) {
-    return { category: 'LEAD', intent: 'ADMISSION_PHONE', score: Math.max(PHONE_SCORE, score), phone, major };
+    return { category: 'LEAD', intent: 'ADMISSION_PHONE', score: Math.max(PHONE_SCORE, score), phone, major, tags };
   }
 
   if (intent) {
-    return { category: score >= 30 ? 'LEAD' : 'ADMISSION', intent, score, phone: null, major };
+    return { category: score >= LEAD_CATEGORY_SCORE ? 'LEAD' : 'ADMISSION', intent, score, phone: null, major, tags };
   }
 
   if (/(https?:\/\/|www\.|\.com\b|\.vn\b)/.test(normalized)) {
@@ -103,3 +137,9 @@ export function classifyComment(text: string): CommentClassification {
 
   return { category: 'CHAT', intent: null, score: 0, ...none };
 }
+
+/** Nhãn tiếng Việt cho intent (dùng ở thống kê) */
+export const INTENT_LABELS: Record<string, string> = {
+  ADMISSION_PHONE: 'Để lại SĐT',
+  ...Object.fromEntries(KEYWORD_GROUPS.map((g) => [g.intent, g.label])),
+};

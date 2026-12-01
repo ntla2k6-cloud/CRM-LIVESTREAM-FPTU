@@ -65,3 +65,45 @@ describe('classifyComment', () => {
     expect(classifyComment('mc tên gì vậy?').category).toBe('QUESTION');
   });
 });
+
+describe('bộ keyword mới (file Excel)', () => {
+  const c = (t: string) => classifyComment(t);
+
+  it.each([
+    ['Trường mk tuyển sinh bn điểm v', 'ADMISSION_REQUIREMENT'],
+    ['Em 9.0 có hb hông', 'ADMISSION_SCHOLARSHIP'],
+    ['Năm nay có hb không anh', 'ADMISSION_SCHOLARSHIP'],
+    ['Trường có ct đi nước ngoài free hông', 'ADMISSION_INTERNATIONAL'],
+    ['hp 1 ky bn vay a', 'ADMISSION_TUITION'],
+    ['ra trường làm gì vậy anh', 'ADMISSION_CAREER'],
+    ['ktx có máy lạnh ko', 'ADMISSION_DORM'],
+    ['em mất gốc tiếng anh có theo kịp không', 'ADMISSION_ENGLISH'],
+    ['học phí cao quá nhà em khó khăn', 'ADMISSION_TUITION'],
+    ['trường ở đâu vậy', 'ADMISSION_CAMPUS'],
+    ['có clb gì không ạ', 'ADMISSION_STUDENT_LIFE'],
+  ])('%s → %s', (text, intent) => {
+    expect(c(text).intent).toBe(intent);
+  });
+
+  it('HOT: tư vấn / đăng ký / muốn học FPT → LEAD', () => {
+    expect(c('ib em với ạ')).toMatchObject({ category: 'LEAD', intent: 'ADMISSION_CONTACT' });
+    expect(c('em muốn nộp hồ sơ nv1')).toMatchObject({ category: 'LEAD', intent: 'ADMISSION_REGISTER' });
+    expect(c('năm sau em chốt fptu luôn')).toMatchObject({ category: 'LEAD', intent: 'ADMISSION_WANT' });
+    expect(c('thích nhà Cóc quá')).toMatchObject({ category: 'LEAD', intent: 'ADMISSION_WANT' });
+  });
+
+  it('gõ không dấu vẫn nhận', () => {
+    expect(c('hoc phi bao nhieu a').intent).toBe('ADMISSION_TUITION');
+    expect(c('dang phan van giua cac truong').intent).toBe('ADMISSION_CONSIDERING');
+  });
+
+  it('ghi nhận cả nhóm tâm lý đi kèm', () => {
+    const r = c('học phí cao quá, ba mẹ chưa đồng ý');
+    expect(r.tags).toEqual(expect.arrayContaining(['ADMISSION_TUITION', 'CONCERN_FINANCE', 'CONCERN_FAMILY']));
+  });
+
+  it('không bắt nhầm từ thường', () => {
+    for (const t of ['Hi', 'E chào mọi người nhaa', 'Mấy anh tên gì v', 'đâu ra vậy', 'về nhà thôi', 'vợ anh đâu', 'đâu rồi', 'ai biết không', 'ta đi thôi', '34'])
+      expect(c(t).intent, t).toBeNull();
+  });
+});

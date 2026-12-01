@@ -1,18 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { INTENT_LABELS } from '../comment-engine/comment-classifier.js';
 
 // Comment "phù hợp CRM" = có giá trị tuyển sinh (lead, hỏi tuyển sinh, câu hỏi). Đáp án minigame có tab riêng.
 const CRM_CATEGORIES = ['LEAD', 'ADMISSION', 'QUESTION'];
 
-const INTENT_LABELS: Record<string, string> = {
-  ADMISSION_PHONE: 'Để lại SĐT',
-  ADMISSION_CONTACT: 'Cần tư vấn / liên hệ',
-  ADMISSION_REGISTER: 'Muốn đăng ký',
-  ADMISSION_TUITION: 'Hỏi học phí / học bổng',
-  ADMISSION_REQUIREMENT: 'Hỏi xét tuyển',
-  ADMISSION_DORM: 'Hỏi ký túc xá',
-  ADMISSION_MAJOR: 'Hỏi về ngành',
-};
+// Nhãn ý định lấy từ bộ keyword (comment-engine/lead-keywords.ts)
 
 const CATEGORY_LABELS: Record<string, string> = {
   QUESTION: 'Câu hỏi',

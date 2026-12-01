@@ -5,18 +5,10 @@ import {
   ChevronRight, Users, Flame, UserCheck, PhoneCall, CheckCircle2, X, Save, Edit3, Tag, Package, Download, List, LayoutGrid, Plus, Trash2, GraduationCap
 } from "lucide-react";
 import { api } from '@/lib/api';
+import { INTENT_LABELS } from '@/lib/intentLabels';
 import TikTokChatButton from '@/components/TikTokChatButton';
 
 // Mã ý định do comment-engine (backend) gắn → nhãn tiếng Việt cho CSKH
-const INTENT_LABELS: Record<string, string> = {
-  ADMISSION_PHONE: 'Để lại SĐT trên LIVE',
-  ADMISSION_CONTACT: 'Cần tư vấn / liên hệ',
-  ADMISSION_REGISTER: 'Muốn đăng ký',
-  ADMISSION_TUITION: 'Hỏi học phí / học bổng',
-  ADMISSION_REQUIREMENT: 'Hỏi điều kiện xét tuyển',
-  ADMISSION_DORM: 'Hỏi ký túc xá',
-  ADMISSION_MAJOR: 'Hỏi về ngành học',
-};
 
 const COMMENT_TYPE_LABELS: Record<string, string> = {
   LEAD: 'Lead LIVE',
