@@ -271,6 +271,10 @@ export default function InventoryPage() {
   const [importProgram, setImportProgram] = useState('');
   const [historyGift, setHistoryGift] = useState<any | null>(null);
   const [movements, setMovements] = useState<any[] | null>(null);
+  // Lọc quà theo tình trạng; lọc lịch sử xuất nhập
+  const [stockFilter, setStockFilter] = useState<string>('ALL');
+  const [moveType, setMoveType] = useState<string>('ALL');
+  const [moveProgram, setMoveProgram] = useState<string>('ALL');
 
   const handleImport = async () => {
     const q = parseInt(importQty, 10);
@@ -286,9 +290,23 @@ export default function InventoryPage() {
   };
 
   const openGiftHistory = async (gift: any) => {
-    setHistoryGift(gift); setMovements(null);
-    try { const res: any = await api.get(`/gift/${gift.id}/movements`); setMovements(res?.data ?? res ?? []); }
+    setHistoryGift(gift); setMovements(null); setMoveType('ALL'); setMoveProgram('ALL');
+    try { const res: any = await api.get(gift.all ? '/gift/movements' : `/gift/${gift.id}/movements`); setMovements(res?.data ?? res ?? []); }
     catch (err: any) { showNotice(err.message || 'Lỗi tải lịch sử kho'); setMovements([]); }
+  };
+
+  const shownMovements = (movements ?? [])
+    .filter((m: any) => moveType === 'ALL' || m.type === moveType)
+    .filter((m: any) => moveProgram === 'ALL' || (moveProgram === 'SHARED' ? !m.program : m.program === moveProgram));
+  const programLabel = (m: any) => m.program || (m.type === 'IN' || m.type === 'ADJUST' ? 'Dùng chung' : '—');
+  const exportMovements = () => {
+    if (!shownMovements.length) { showNotice('Không có dòng nào để xuất'); return; }
+    downloadCsv(
+      [['Thời gian', 'Quà', 'SKU', 'Loại', 'Số lượng', 'Tồn sau', 'Chương trình', 'Người thực hiện', 'Đơn', 'Ghi chú'],
+        ...shownMovements.map((m: any) => [new Date(m.createdAt).toLocaleString('vi-VN'), m.gift?.name || historyGift?.name || '', m.gift?.sku || historyGift?.sku || '',
+          MOVE_TYPES[m.type]?.label || m.type, m.quantity, m.stockAfter, programLabel(m), m.actorName || '', m.shipmentId || '', m.note || ''])],
+      `LichSuXuatNhapKho_${new Date().toLocaleDateString('vi-VN').replace(/\//g, '-')}.csv`,
+    );
   };
 
   const handleDeleteGift = async () => {
@@ -543,6 +561,31 @@ export default function InventoryPage() {
                 ))}
               </div>
 
+              {/* Lọc tình trạng + lịch sử toàn kho */}
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {['ALL', 'Sẵn sàng', 'Sắp hết', 'Hết hàng'].map(st => {
+                  const n = st === 'ALL' ? gifts.length : gifts.filter(g => g.status === st).length;
+                  const on = stockFilter === st;
+                  const tone = st === 'Hết hàng'
+                    ? ['bg-red-500 text-white border-red-500', 'bg-white text-red-600 border-red-200 hover:bg-red-50']
+                    : st === 'Sắp hết'
+                    ? ['bg-yellow-500 text-white border-yellow-500', 'bg-white text-yellow-600 border-yellow-200 hover:bg-yellow-50']
+                    : st === 'Sẵn sàng'
+                    ? ['bg-green-600 text-white border-green-600', 'bg-white text-green-600 border-green-200 hover:bg-green-50']
+                    : ['bg-slate-700 text-white border-slate-700', 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'];
+                  return (
+                    <button key={st} onClick={() => setStockFilter(st)}
+                      className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${on ? tone[0] : tone[1]}`}>
+                      {st === 'ALL' ? 'Tất cả' : st} ({n})
+                    </button>
+                  );
+                })}
+                <button onClick={() => openGiftHistory({ id: 'ALL', all: true, name: 'Toàn bộ kho', imported: gifts.reduce((s, g) => s + (g.imported || 0), 0), given: gifts.reduce((s, g) => s + (g.given || 0), 0), stock: gifts.reduce((s, g) => s + (g.stock || 0), 0) })}
+                  className="ml-auto flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#005691] text-white text-xs font-bold hover:bg-[#004a7c]">
+                  <History size={14} /> Lịch sử xuất nhập kho
+                </button>
+              </div>
+
               {/* Gift Table */}
               <div className="bg-white rounded-2xl border border-slate-200 shadow-sm flex-1 flex flex-col overflow-hidden">
                 <div className="grid min-w-[900px] grid-cols-12 gap-4 p-4 border-b border-slate-100 bg-slate-50/80 text-xs font-black text-slate-500 uppercase tracking-wider">
@@ -555,7 +598,7 @@ export default function InventoryPage() {
                   <div className="col-span-3 text-center">Thao tác</div>
                 </div>
                 <div className="flex-1 overflow-auto">
-                  {gifts.filter(g => (g.name||'').toLowerCase().includes(search.toLowerCase()) || (g.sku||'').toLowerCase().includes(search.toLowerCase())).map(gift => (
+                  {gifts.filter(g => stockFilter === 'ALL' || g.status === stockFilter).filter(g => (g.name||'').toLowerCase().includes(search.toLowerCase()) || (g.sku||'').toLowerCase().includes(search.toLowerCase())).map(gift => (
                     <div key={gift.id} className="grid min-w-[900px] grid-cols-12 gap-4 p-4 border-b border-slate-100 hover:bg-slate-50 items-center transition-colors">
                       <div className="col-span-1 text-center font-bold text-slate-400 text-xs">{gift.sku}</div>
                       <div className="col-span-3 flex flex-col gap-1">
@@ -1102,7 +1145,7 @@ export default function InventoryPage() {
       {/* Lịch sử nhập/xuất kho */}
       {historyGift && (
         <div className="fixed inset-0 z-[60] bg-slate-900/50 flex items-center justify-center p-4" onClick={() => setHistoryGift(null)}>
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[85dvh] flex flex-col" onClick={e => e.stopPropagation()} role="dialog" aria-label="Lịch sử kho">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[85dvh] flex flex-col" onClick={e => e.stopPropagation()} role="dialog" aria-label="Lịch sử kho">
             <div className="p-5 border-b border-slate-100 flex items-center justify-between">
               <div>
                 <h3 className="font-black text-slate-900 flex items-center gap-2"><History size={18} className="text-[#005691]" /> Lịch sử kho: {historyGift.name}</h3>
@@ -1110,26 +1153,40 @@ export default function InventoryPage() {
               </div>
               <button onClick={() => setHistoryGift(null)} className="text-slate-400 hover:text-slate-700" aria-label="Đóng"><X size={20} /></button>
             </div>
+            <div className="px-5 py-3 border-b border-slate-100 flex flex-wrap items-center gap-2">
+              <select value={moveType} onChange={e => setMoveType(e.target.value)} aria-label="Loại" className="px-3 py-1.5 text-xs font-bold border border-slate-200 rounded-lg bg-white outline-none">
+                <option value="ALL">Mọi loại (nhập + xuất)</option>
+                {Object.entries(MOVE_TYPES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+              </select>
+              <select value={moveProgram} onChange={e => setMoveProgram(e.target.value)} aria-label="Chương trình" className="px-3 py-1.5 text-xs font-bold border border-slate-200 rounded-lg bg-white outline-none text-[#F58220]">
+                <option value="ALL">Mọi chương trình</option>
+                {PROGRAMS.map(p => <option key={p} value={p}>{p}</option>)}
+                <option value="SHARED">Kho dùng chung</option>
+              </select>
+              <span className="text-xs text-slate-500">{shownMovements.length} dòng</span>
+              <button onClick={exportMovements} className="ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#00A859] text-white text-xs font-bold hover:bg-[#008f4c]"><Download size={13} /> Xuất Excel</button>
+            </div>
             <div className="overflow-auto flex-1">
               {movements === null ? (
                 <p className="py-10 text-center text-sm text-slate-400">Đang tải…</p>
-              ) : movements.length === 0 ? (
+              ) : shownMovements.length === 0 ? (
                 <p className="py-10 text-center text-sm text-slate-400">Chưa có lịch sử nhập/xuất.</p>
               ) : (
                 <table className="w-full min-w-[640px] text-sm">
                   <thead className="bg-slate-50 text-[11px] font-black text-slate-500 uppercase">
-                    <tr>{['Thời gian', 'Loại', 'Số lượng', 'Tồn sau', 'Chương trình', 'Người thực hiện', 'Đơn / ghi chú'].map(h => <th key={h} className="px-3 py-2.5 text-left">{h}</th>)}</tr>
+                    <tr>{[...['Thời gian'], ...(historyGift.all ? ['Quà'] : []), 'Loại', 'Số lượng', 'Tồn sau', 'Chương trình', 'Người thực hiện', 'Đơn / ghi chú'].map(h => <th key={h} className="px-3 py-2.5 text-left">{h}</th>)}</tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {movements.map((m: any) => {
+                    {shownMovements.map((m: any) => {
                       const t = MOVE_TYPES[m.type] || { label: m.type, color: 'text-slate-600', sign: '' };
                       return (
                         <tr key={m.id}>
                           <td className="px-3 py-2 whitespace-nowrap text-slate-600">{new Date(m.createdAt).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}</td>
+                          {historyGift.all && <td className="px-3 py-2 font-bold text-slate-800">{m.gift?.name || '—'}</td>}
                           <td className={`px-3 py-2 font-bold ${t.color}`}>{t.label}</td>
                           <td className={`px-3 py-2 font-black ${t.color}`}>{m.type === 'ADJUST' ? (m.quantity > 0 ? `+${m.quantity}` : m.quantity) : `${t.sign}${m.quantity}`}</td>
                           <td className="px-3 py-2 font-bold text-[#005691]">{m.stockAfter}</td>
-                          <td className="px-3 py-2 text-xs font-bold text-[#F58220] whitespace-nowrap">{m.program || (m.type === 'IN' || m.type === 'ADJUST' ? 'Dùng chung' : '—')}</td>
+                          <td className="px-3 py-2 text-xs font-bold text-[#F58220] whitespace-nowrap">{programLabel(m)}</td>
                           <td className="px-3 py-2 text-slate-700">{m.actorName || '—'}</td>
                           <td className="px-3 py-2 text-xs text-slate-500">{m.shipmentId && <span className="font-mono font-bold text-[#005691] mr-1">{m.shipmentId}</span>}{m.note}</td>
                         </tr>

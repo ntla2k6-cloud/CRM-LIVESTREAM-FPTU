@@ -19,6 +19,12 @@ export class GiftController {
     return this.giftService.findAll();
   }
 
+  /** Lịch sử xuất nhập của toàn kho (mới nhất trước) */
+  @Get('movements')
+  allMovements() {
+    return this.stock.allMovements();
+  }
+
   @Get(':id/movements')
   movements(@Param('id', ParseIntPipe) id: number) {
     return this.stock.movements(id);

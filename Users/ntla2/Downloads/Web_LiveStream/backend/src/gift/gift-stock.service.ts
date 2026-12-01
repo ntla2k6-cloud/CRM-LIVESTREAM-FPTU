@@ -110,6 +110,10 @@ export class GiftStockService {
     return out;
   }
 
+  allMovements() {
+    return this.prisma.giftMovement.findMany({ orderBy: { createdAt: 'desc' }, take: 3000, include: { gift: { select: { name: true, sku: true } } } });
+  }
+
   movements(giftId: number) {
     return this.prisma.giftMovement.findMany({ where: { giftId }, orderBy: { createdAt: 'desc' }, take: 500 });
   }
