@@ -1,5 +1,6 @@
 'use client';
 import { useRef, useState, useEffect } from 'react';
+import { programOf, SENDER_ADDRESS } from '@/lib/programs';
 import {
   Package, Truck, CheckCircle2, X, Phone, Calendar, ArrowRight,
   Clock, MapPin, ArrowLeft, AlertTriangle, Gift, User, Home,
@@ -239,8 +240,8 @@ export default function TrackingPage() {
                   <div className="flex items-center gap-1.5 text-slate-400 text-xs font-bold uppercase tracking-wide mb-2">
                     <User size={12} /> Người gửi
                   </div>
-                  <div className="text-slate-800 font-bold text-sm">{order.senderName || 'Uống Gì Chưa'}</div>
-                  <div className="text-slate-500 text-xs mt-0.5 leading-tight">{(order.senderAddress || 'FPT University HCM').split(',')[0]}</div>
+                  <div className="text-slate-800 font-bold text-sm">{programOf(order.senderName)}</div>
+                  <div className="text-slate-500 text-xs mt-0.5 leading-tight">{SENDER_ADDRESS}</div>
                 </div>
                 <div className="p-4">
                   <div className="flex items-center gap-1.5 text-slate-400 text-xs font-bold uppercase tracking-wide mb-2">

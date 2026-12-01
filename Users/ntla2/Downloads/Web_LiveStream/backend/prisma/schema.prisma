@@ -507,6 +507,7 @@ model GiftMovement {
   actorId    String?
   actorName  String?
   note       String?
+  program    String? // Chương trình: Uống Gì Chưa / Ting Vào Bài (null = kho dùng chung)
   createdAt  DateTime @default(now())
 
   @@index([giftId, createdAt])

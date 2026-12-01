@@ -7,8 +7,7 @@ export const LABEL_LAYOUTS: Record<LabelLayout, { name: string; hint: string }> 
   THERMAL_100x150: { name: 'Khổ 100×150 mm — 1 tem/tờ', hint: 'Máy in nhiệt / giấy decal vận đơn' },
 };
 
-const DEFAULT_SENDER = 'Uống Gì Chưa — FPT University HCM';
-const DEFAULT_SENDER_ADDRESS = 'Lô E2a-7, Đường D1, Long Thạnh Mỹ, TP. Thủ Đức, TP.HCM';
+import { programOf, SENDER_ADDRESS } from './programs';
 
 export const esc = (v: unknown) =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
@@ -32,7 +31,7 @@ function labelHtml(o: any, origin: string) {
   <section class="label">
     <div class="from">
       <span class="tag">TỪ</span>
-      <div><b>${esc(o.senderName || DEFAULT_SENDER)}</b><br>${esc(o.senderAddress || DEFAULT_SENDER_ADDRESS)}</div>
+      <div><b>${esc(programOf(o.senderName))}</b><br>${esc(SENDER_ADDRESS)}</div>
     </div>
     <div class="to">
       <span class="tag tag-to">GỬI ĐẾN</span>

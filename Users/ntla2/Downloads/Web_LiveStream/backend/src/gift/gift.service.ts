@@ -21,10 +21,10 @@ export class GiftService {
 
   /** Danh sách kèm tổng đã nhập / đã tặng / tồn kho */
   async findAll() {
-    const [gifts, totals] = await Promise.all([this.prisma.gift.findMany({ orderBy: { id: 'desc' } }), this.stock.totals()]);
+    const [gifts, totals, byProgram] = await Promise.all([this.prisma.gift.findMany({ orderBy: { id: 'desc' } }), this.stock.totals(), this.stock.byProgram()]);
     return gifts.map((g) => {
       const t = totals[g.id] ?? { imported: 0, given: 0, returned: 0, adjusted: 0 };
-      return { ...g, status: stockStatus(g.stock), imported: t.imported, given: t.given - t.returned, adjusted: t.adjusted, sent: t.given - t.returned };
+      return { ...g, status: stockStatus(g.stock), imported: t.imported, given: t.given - t.returned, adjusted: t.adjusted, sent: t.given - t.returned, byProgram: byProgram[g.id] ?? {} };
     });
   }
 

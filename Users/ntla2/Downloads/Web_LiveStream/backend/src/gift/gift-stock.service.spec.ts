@@ -68,6 +68,16 @@ describe('Kho quà', () => {
     expect(moves.map((m) => m.type)).toEqual(['OUT', 'RETURN', 'OUT', 'RETURN']);
   });
 
+  it('chương trình: đơn Ting Vào Bài ghi vào ô TỪ + lịch sử kho; tên lạ → Uống Gì Chưa; địa chỉ người gửi mới', async () => {
+    const { orders, ships, moves } = makeDb([{ id: 1, name: 'Áo', stock: 5 }]);
+    await orders.create({ id: 'DON-1', giftName: 'Áo', program: 'ting vào bài' }, KHO);
+    await orders.create({ id: 'DON-2', giftName: 'Áo', senderName: 'abc' }, KHO);
+    expect(ships.get('DON-1')).toMatchObject({ senderName: 'Ting Vào Bài', senderAddress: 'FPT University HCM, Số 7, đường D1, phường Tăng Nhơn Phú' });
+    expect(ships.get('DON-2')!.senderName).toBe('Uống Gì Chưa');
+    await orders.update('DON-1', { status: 'RETURNED' }, KHO);
+    expect(moves.map((m) => [m.type, m.program])).toEqual([['OUT', 'Ting Vào Bài'], ['OUT', 'Uống Gì Chưa'], ['RETURN', 'Ting Vào Bài']]);
+  });
+
   it('nhập kho: chỉ Thủ kho/Quản lý/Admin, số dương; điều chỉnh ghi chênh lệch', async () => {
     const { stock, g, moves } = makeDb([{ id: 1, name: 'Áo', stock: 2 }]);
     await expect(stock.importStock(1, { quantity: 5 }, { role: 'CSKH' })).rejects.toThrow(ForbiddenException);

@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { matchProgram, programOf, PROGRAMS } from '../order/programs.js';
 
 export type StockActor = { id?: string; name?: string; role?: string };
 export const STOCK_ROLES = ['ADMIN', 'MANAGER', 'THU_KHO'];
@@ -17,9 +18,9 @@ export const stockStatus = (stock: number) => (stock <= 0 ? 'Hết hàng' : stoc
 export class GiftStockService {
   constructor(private prisma: PrismaService) {}
 
-  private async move(giftId: number, type: string, quantity: number, stockAfter: number, actor?: StockActor, extra: { shipmentId?: string | null; note?: string | null } = {}) {
+  private async move(giftId: number, type: string, quantity: number, stockAfter: number, actor?: StockActor, extra: { shipmentId?: string | null; note?: string | null; program?: string | null } = {}) {
     await this.prisma.giftMovement.create({
-      data: { giftId, type, quantity, stockAfter, actorId: actor?.id, actorName: actor?.name, shipmentId: extra.shipmentId ?? null, note: extra.note ?? null },
+      data: { giftId, type, quantity, stockAfter, actorId: actor?.id, actorName: actor?.name, shipmentId: extra.shipmentId ?? null, note: extra.note ?? null, program: extra.program ?? null },
     });
     await this.prisma.gift.update({ where: { id: giftId }, data: { status: stockStatus(stockAfter) } });
   }
@@ -35,7 +36,7 @@ export class GiftStockService {
   }
 
   /** Trừ 1 quà cho đơn. Không tìm thấy quà theo tên → không trừ (trả null). */
-  async consume(shipmentId: string, giftName: string | null | undefined, actor?: StockActor) {
+  async consume(shipmentId: string, giftName: string | null | undefined, actor?: StockActor, program?: string | null) {
     const gift = await this.findGiftByName(giftName);
     if (!gift) return null;
     // Trừ có điều kiện: chỉ khi còn hàng (tránh 2 người tạo đơn cùng lúc làm âm kho)
@@ -44,16 +45,16 @@ export class GiftStockService {
     // Đọc lại tồn kho thật sau khi trừ (có thể có người khác vừa nhập/trừ cùng lúc)
     const after = (await this.prisma.gift.findUnique({ where: { id: gift.id }, select: { stock: true } }))?.stock ?? gift.stock - 1;
     await this.prisma.shipment.update({ where: { id: shipmentId }, data: { giftId: gift.id } });
-    await this.move(gift.id, 'OUT', 1, after, actor, { shipmentId, note: 'Tặng theo đơn' });
+    await this.move(gift.id, 'OUT', 1, after, actor, { shipmentId, note: 'Tặng theo đơn', program: programOf(program) });
     return gift.id;
   }
 
   /** Hoàn 1 quà về kho nếu đơn đã trừ kho trước đó */
-  async release(shipment: { id: string; giftId?: number | null }, actor?: StockActor, note = 'Hoàn về kho') {
+  async release(shipment: { id: string; giftId?: number | null; senderName?: string | null }, actor?: StockActor, note = 'Hoàn về kho') {
     if (!shipment.giftId) return;
     const gift = await this.prisma.gift.update({ where: { id: shipment.giftId }, data: { stock: { increment: 1 } } }).catch(() => null);
     await this.prisma.shipment.update({ where: { id: shipment.id }, data: { giftId: null } }).catch(() => null);
-    if (gift) await this.move(gift.id, 'RETURN', 1, gift.stock, actor, { shipmentId: shipment.id, note });
+    if (gift) await this.move(gift.id, 'RETURN', 1, gift.stock, actor, { shipmentId: shipment.id, note, program: programOf(shipment.senderName) });
   }
 
   /** Nhập thêm hàng vào kho */
@@ -64,7 +65,8 @@ export class GiftStockService {
     const exists = await this.prisma.gift.findUnique({ where: { id: giftId } });
     if (!exists) throw new NotFoundException('Không tìm thấy quà');
     const gift = await this.prisma.gift.update({ where: { id: giftId }, data: { stock: { increment: quantity } } });
-    await this.move(giftId, 'IN', quantity, gift.stock, actor, { note: String(body?.note ?? '').trim() || null });
+    // Nhập cho chương trình nào (không chọn = kho dùng chung)
+    await this.move(giftId, 'IN', quantity, gift.stock, actor, { note: String(body?.note ?? '').trim() || null, program: matchProgram(body?.program) });
     return { ...gift, status: stockStatus(gift.stock) };
   }
 
@@ -89,6 +91,22 @@ export class GiftStockService {
       else if (r.type === 'RETURN') t.returned += q;
       else if (r.type === 'ADJUST') t.adjusted += q;
     }
+    return out;
+  }
+
+  /**
+   * Theo chương trình (kho dùng chung): đã tặng = đơn đang giữ quà (Shipment.giftId) theo chương trình của đơn;
+   * đã nhập = các lần nhập có ghi chương trình.
+   */
+  async byProgram() {
+    const [ships, ins] = await Promise.all([
+      this.prisma.shipment.groupBy({ by: ['giftId', 'senderName'], where: { giftId: { not: null } }, _count: { _all: true } }),
+      this.prisma.giftMovement.groupBy({ by: ['giftId', 'program'], where: { type: 'IN', program: { not: null } }, _sum: { quantity: true } }),
+    ]);
+    const out: Record<number, Record<string, { given: number; imported: number }>> = {};
+    const slot = (giftId: number, p: string) => ((out[giftId] ??= Object.fromEntries(PROGRAMS.map((x) => [x, { given: 0, imported: 0 }])))[p] ??= { given: 0, imported: 0 });
+    for (const r of ships) if (r.giftId) slot(r.giftId, programOf(r.senderName)).given += r._count._all;
+    for (const r of ins) slot(r.giftId, programOf(r.program)).imported += r._sum.quantity ?? 0;
     return out;
   }
 

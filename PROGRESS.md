@@ -40,6 +40,7 @@
 - **Deploy**: Vercel auto deploy từ `main`, backend trên Render.
 
 ## Nhật ký
+- 2026-12-01 — **2 chương trình phát quà: Uống Gì Chưa / Ting Vào Bài** (kho dùng chung). Đơn lưu chương trình ở `Shipment.senderName` (form đơn chọn 1 trong 2; tên lạ → Uống Gì Chưa); ô TỪ trên tem + Word + /tracking in theo chương trình, địa chỉ mới "FPT University HCM, Số 7, đường D1, phường Tăng Nhơn Phú" (`lib/programs.ts`, `order/programs.ts`). Lọc đơn + cửa sổ in tem theo chương trình; file gửi Hành chính thêm cột chương trình. Kho: `GiftMovement.program` (tặng/hoàn theo đơn, nhập kho chọn chương trình hoặc dùng chung), lịch sử có cột Chương trình, thẻ Đã tặng/Nhập riêng theo từng chương trình, cột Đã tặng hiện UGC / TVB (`GET /gift` trả `byProgram`). SQL: `backend/prisma/sql/2026-12-01-gift-program.sql`. 71 test.
 - 2026-11-30 — Thống kê: nút **Xuất Excel comment** cho từng phiên LIVE (CSV có BOM: STT, ngày, giờ, người comment, nội dung, phân loại, cờ comment tuyển sinh; gồm cả minigame, sắp theo thời gian).
 - 2026-11-30 — **Admin** cũng lấy mã + đẩy comment extension (EXTENSION_ROLES thêm ADMIN).
 - 2026-11-30 — Vai trò **Quản lý (MANAGER)** cũng lấy được mã kết nối extension và đẩy comment (`EXTENSION_ROLES = [LIVE_MANAGER, MANAGER]` ở backend guard + `/api/extension/token` + thẻ Điều khiển LIVE); cập nhật thông báo 403 trong extension. 70 test.

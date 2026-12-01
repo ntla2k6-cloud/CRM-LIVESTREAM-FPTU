@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { programOf, SENDER_ADDRESS } from './programs.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EmailService, STATUS_LABELS, CARRIER_VISIBLE_STATUSES } from '../email/email.service.js';
 import { GiftStockService, type StockActor } from '../gift/gift-stock.service.js';
@@ -40,8 +41,8 @@ export class OrderService {
         address:          data.address || '',
         recipientEmail:   data.recipientEmail || null,
         tiktokAccount:    normalizeTiktok(data.tiktokAccount),
-        senderName:       data.senderName || 'Uống Gì Chưa',
-        senderAddress:    data.senderAddress || 'FPT University HCM, Lô E2a-7, Đường D1, Long Thạnh Mỹ, TP.HCM',
+        senderName:       programOf(data.program ?? data.senderName),
+        senderAddress:    SENDER_ADDRESS,
         status:           data.status || 'PACKED',
         currentLocation:  data.currentLocation || 'Kho Uống Gì Chưa',
         giftName:         data.gift || data.giftName || '',
@@ -55,7 +56,7 @@ export class OrderService {
     // Trừ kho quà theo tên quà của đơn; hết hàng → hủy đơn vừa tạo và báo lỗi
     if (shipment.status !== 'RETURNED') {
       try {
-        const giftId = await this.giftStock?.consume(shipment.id, shipment.giftName, actor);
+        const giftId = await this.giftStock?.consume(shipment.id, shipment.giftName, actor, shipment.senderName);
         if (giftId) (shipment as any).giftId = giftId;
       } catch (e) {
         await this.prisma.shipment.delete({ where: { id: shipment.id } }).catch(() => {});
@@ -162,6 +163,10 @@ export class OrderService {
       updateData.recipientName = data.winnerName || data.recipientName;
     }
     if (data.gift || data.giftName) updateData.giftName = data.gift || data.giftName;
+    if (data.program !== undefined || data.senderName !== undefined) {
+      updateData.senderName = programOf(data.program ?? data.senderName);
+      updateData.senderAddress = SENDER_ADDRESS;
+    }
 
     // Kho quà: đổi quà → trả quà cũ, trừ quà mới; chuyển sang Hoàn hàng → trả về kho; rời Hoàn hàng → trừ lại
     if (this.giftStock) {
@@ -173,7 +178,7 @@ export class OrderService {
       }
       const finalStatus = data.status || existing.status;
       if (finalStatus !== 'RETURNED' && (giftChanged || fromReturned)) {
-        await this.giftStock.consume(id, updateData.giftName ?? existing.giftName, actor);
+        await this.giftStock.consume(id, updateData.giftName ?? existing.giftName, actor, updateData.senderName ?? existing.senderName);
       }
     }
 
@@ -306,8 +311,8 @@ export class OrderService {
       id:                   s.id,
       date:                 s.createdAt.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }),
       // Người gửi
-      senderName:           s.senderName || 'Uống Gì Chưa',
-      senderAddress:        s.senderAddress || 'FPT University HCM',
+      senderName:           programOf(s.senderName),
+      senderAddress:        SENDER_ADDRESS,
       // Người nhận
       recipient:            s.recipientName || '',
       recipientName:        s.recipientName || '',

@@ -8,6 +8,7 @@ import {
 import { api } from '@/lib/api';
 import { parseTrackingFile, toCsv, ADMIN_FILE_HEADER, type TrackingRow } from '@/lib/trackingImport';
 import { printLabels, esc, trackingLink, LABEL_LAYOUTS, type LabelLayout } from '@/lib/labels';
+import { PROGRAMS, SENDER_ADDRESS, programOf } from '@/lib/programs';
 
 // ─── Status Config ──────────────────────────────────────────────────────────
 const ORDER_STATUSES = [
@@ -45,8 +46,8 @@ const exportLabelWord = (ordersToExport: any[]) => {
       return `
         <td style="${cellStyle}">
           <div style="${headStyle}">NGƯỜI GỬI / FROM</div>
-          <div style="${nameStyle}">${o.senderName || 'Uống Gì Chưa'}</div>
-          <div style="${textStyle}">${o.senderAddress || 'FPT University HCM, Lô E2a-7, D1, Long Thạnh Mỹ, Q9, TP.HCM'}</div>
+          <div style="${nameStyle}">${esc(programOf(o.senderName))}</div>
+          <div style="${textStyle}">${esc(SENDER_ADDRESS)}</div>
           <div style="${divStyle}"></div>
           <div style="${headStyle}">NGƯỜI NHẬN / TO</div>
           <div style="${nameStyle}">${esc(o.recipientName || o.recipient)}</div>
@@ -132,6 +133,8 @@ export default function InventoryPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [orderFilter, setOrderFilter] = useState<string>('ALL');
   const [sessionFilter, setSessionFilter] = useState<string>('ALL');
+  // Chương trình phát quà: Uống Gì Chưa / Ting Vào Bài (kho dùng chung)
+  const [programFilter, setProgramFilter] = useState<string>('ALL');
   const [showMonthDropdown, setShowMonthDropdown] = useState(false);
   const [showSessionDropdown, setShowSessionDropdown] = useState(false);
 
@@ -159,6 +162,7 @@ export default function InventoryPage() {
   const [printOpen, setPrintOpen] = useState(false);
   const [printStatuses, setPrintStatuses] = useState<string[]>(['UNPACKED']);
   const [printSession, setPrintSession] = useState('ALL');
+  const [printProgram, setPrintProgram] = useState('ALL');
   const [printSearch, setPrintSearch] = useState('');
   const [printSelected, setPrintSelected] = useState<Set<string>>(new Set());
   const [printLayout, setPrintLayout] = useState<LabelLayout>('A4_6');
@@ -205,6 +209,7 @@ export default function InventoryPage() {
           recipientEmail:       selectedOrder.recipientEmail,
           tiktokAccount:        selectedOrder.tiktokAccount ?? undefined,
           gift:                 selectedOrder.gift,
+          program:              programOf(selectedOrder.senderName),
         });
       } else {
         await api.post('/order', {
@@ -217,7 +222,8 @@ export default function InventoryPage() {
           gift:          selectedOrder.gift || '',
           status:        selectedOrder.status || 'UNPACKED',
           liveSessionId: selectedOrder.liveSessionId || null,
-          currentLocation: 'Kho Uống Gì Chưa',
+          program:       programOf(selectedOrder.senderName),
+          currentLocation: 'Kho quà FPTU',
         });
       }
       await refreshData();
@@ -262,6 +268,7 @@ export default function InventoryPage() {
   const [importGift, setImportGift] = useState<any | null>(null);
   const [importQty, setImportQty] = useState('');
   const [importNote, setImportNote] = useState('');
+  const [importProgram, setImportProgram] = useState('');
   const [historyGift, setHistoryGift] = useState<any | null>(null);
   const [movements, setMovements] = useState<any[] | null>(null);
 
@@ -270,7 +277,7 @@ export default function InventoryPage() {
     if (!importGift || !q || q <= 0) { showNotice('Nhập số lượng lớn hơn 0'); return; }
     setIsSubmitting(true);
     try {
-      await api.post(`/gift/${importGift.id}/import`, { quantity: q, note: importNote });
+      await api.post(`/gift/${importGift.id}/import`, { quantity: q, note: importNote, program: importProgram || null });
       showNotice(`Đã nhập ${q} ${importGift.name} vào kho`);
       setImportGift(null);
       await refreshData();
@@ -299,13 +306,14 @@ export default function InventoryPage() {
     orders
       .filter(o => orderFilter === 'ALL' || o.status === orderFilter)
       .filter(o => sessionFilter === 'ALL' || o.liveSessionId === sessionFilter)
+      .filter(o => programFilter === 'ALL' || programOf(o.senderName) === programFilter)
       .filter(o => {
         const q = search.toLowerCase();
         return !q || (o.recipient || o.recipientName || '').toLowerCase().includes(q)
           || (o.id || '').toLowerCase().includes(q)
           || (o.phone || '').includes(q);
       }),
-  [orders, orderFilter, sessionFilter, search]);
+  [orders, orderFilter, sessionFilter, programFilter, search]);
 
   // ─── Quy trình Hành chính ───────────────────────────────────────────────────
   const showNotice = (msg: string) => { setNotice(msg); setTimeout(() => setNotice(null), 5000); };
@@ -329,7 +337,7 @@ export default function InventoryPage() {
     setIsSubmitting(true);
     try {
       downloadCsv(
-        [ADMIN_FILE_HEADER, ...packedOrders.map(o => [o.id, o.recipient || o.recipientName, o.phone, o.address, o.gift, '', '', ''])],
+        [[...ADMIN_FILE_HEADER, 'Chương trình (người gửi)'], ...packedOrders.map(o => [o.id, o.recipient || o.recipientName, o.phone, o.address, o.gift, '', '', '', programOf(o.senderName)])],
         `GuiHanhChinh_${new Date().toLocaleDateString('vi-VN').replace(/\//g, '-')}.csv`,
       );
       const res = await api.post('/order/bulk-status', { ids: packedOrders.map(o => o.id), status: 'SENT_TO_ADMIN', note: 'Thủ kho chuyển Hành chính gửi vận chuyển' });
@@ -392,19 +400,21 @@ export default function InventoryPage() {
     return orders
       .filter(o => printStatuses.length === 0 || printStatuses.includes(o.status))
       .filter(o => printSession === 'ALL' || o.liveSessionId === printSession)
+      .filter(o => printProgram === 'ALL' || programOf(o.senderName) === printProgram)
       .filter(o => !q || (o.id || '').toLowerCase().includes(q) || (o.recipient || o.recipientName || '').toLowerCase().includes(q)
         || (o.phone || '').includes(q) || (o.tiktokAccount || '').includes(q));
-  }, [orders, printStatuses, printSession, printSearch]);
+  }, [orders, printStatuses, printSession, printProgram, printSearch]);
   const printChosen = useMemo(() => printCandidates.filter(o => printSelected.has(o.id)), [printCandidates, printSelected]);
 
   // Đổi bộ lọc → chọn sẵn toàn bộ đơn khớp lọc (bỏ tích từng đơn nếu không muốn in)
   useEffect(() => {
     if (printOpen) setPrintSelected(new Set(printCandidates.map(o => o.id)));
-  }, [printOpen, printStatuses, printSession, printSearch]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [printOpen, printStatuses, printSession, printProgram, printSearch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openPrint = (status?: string) => {
     setPrintStatuses(status ? [status] : ['UNPACKED']);
     setPrintSession(sessionFilter);
+    setPrintProgram(programFilter);
     setPrintSearch('');
     setPrintOpen(true);
   };
@@ -508,7 +518,7 @@ export default function InventoryPage() {
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4 shrink-0">
                 {[
                   { label: 'Đã nhập kho', val: gifts.reduce((s, g) => s + (g.imported||0), 0), color: 'slate', icon: ArrowDownToLine },
-                  { label: 'Đã tặng', val: gifts.reduce((s, g) => s + (g.given||0), 0), color: 'green', icon: Gift },
+                  { label: 'Đã tặng (tổng)', val: gifts.reduce((s, g) => s + (g.given||0), 0), color: 'green', icon: Gift },
                   { label: 'Tồn kho', val: gifts.reduce((s, g) => s + (g.stock||0), 0), color: 'blue', icon: PackageOpen },
                   { label: 'Cảnh báo', val: gifts.filter(g => g.status === 'Sắp hết' || g.status === 'Hết hàng').length, color: 'red', icon: AlertTriangle },
                 ].map(k => (
@@ -522,13 +532,24 @@ export default function InventoryPage() {
                 ))}
               </div>
 
+              {/* Đã tặng theo từng chương trình (kho dùng chung) */}
+              <div className="grid grid-cols-2 gap-3 md:gap-4 shrink-0">
+                {PROGRAMS.map(p => (
+                  <div key={p} className="bg-white p-4 rounded-2xl border border-orange-100 shadow-sm">
+                    <p className="text-xs font-bold text-[#F58220] uppercase tracking-wider mb-1">{p}</p>
+                    <p className="text-sm text-slate-600">Đã tặng <b className="text-xl text-green-600">{gifts.reduce((s, g) => s + (g.byProgram?.[p]?.given || 0), 0)}</b>
+                      <span className="ml-3">Nhập riêng <b className="text-slate-900">{gifts.reduce((s, g) => s + (g.byProgram?.[p]?.imported || 0), 0)}</b></span></p>
+                  </div>
+                ))}
+              </div>
+
               {/* Gift Table */}
               <div className="bg-white rounded-2xl border border-slate-200 shadow-sm flex-1 flex flex-col overflow-hidden">
                 <div className="grid min-w-[900px] grid-cols-12 gap-4 p-4 border-b border-slate-100 bg-slate-50/80 text-xs font-black text-slate-500 uppercase tracking-wider">
                   <div className="col-span-1 text-center">SKU</div>
                   <div className="col-span-3">Tên Quà Tặng</div>
                   <div className="col-span-1 text-center">Đã nhập</div>
-                  <div className="col-span-1 text-center">Đã tặng</div>
+                  <div className="col-span-1 text-center">Đã tặng<span className="block text-[9px] normal-case font-bold text-[#F58220]">UGC / TVB</span></div>
                   <div className="col-span-2 text-center">Tồn kho</div>
                   <div className="col-span-1">Đơn Giá</div>
                   <div className="col-span-3 text-center">Thao tác</div>
@@ -542,7 +563,9 @@ export default function InventoryPage() {
                         <GiftBadge status={gift.status} />
                       </div>
                       <div className="col-span-1 text-center font-bold text-slate-600">{gift.imported ?? 0}</div>
-                      <div className="col-span-1 text-center font-bold text-[#00A859]">{gift.given ?? 0}</div>
+                      <div className="col-span-1 text-center font-bold text-[#00A859]">{gift.given ?? 0}
+                        <span className="block text-[10px] font-bold text-[#F58220]" title="Uống Gì Chưa / Ting Vào Bài">{PROGRAMS.map(p => gift.byProgram?.[p]?.given ?? 0).join(' / ')}</span>
+                      </div>
                       <div className="col-span-2 text-center"><span className={`text-lg font-black ${gift.stock <= 0 ? 'text-red-500' : 'text-[#005691]'}`}>{gift.stock}</span></div>
                       <div className="col-span-1 font-bold text-slate-600 text-sm">{gift.price}</div>
                       <div className="col-span-3 flex justify-center gap-1.5">
@@ -585,7 +608,13 @@ export default function InventoryPage() {
 
                 {/* Session filter + actions */}
                 <div className="flex flex-wrap items-center gap-2 justify-between">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {/* Chương trình */}
+                    <select value={programFilter} onChange={e => setProgramFilter(e.target.value)} aria-label="Lọc theo chương trình"
+                      className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold text-[#F58220] outline-none">
+                      <option value="ALL">Cả 2 chương trình</option>
+                      {PROGRAMS.map(p => <option key={p} value={p}>{p}</option>)}
+                    </select>
                     {/* Session filter */}
                     <div className="relative">
                       <button onClick={() => setShowSessionDropdown(!showSessionDropdown)}
@@ -650,6 +679,7 @@ export default function InventoryPage() {
                     <div className="col-span-2">
                       <span className="font-black text-sm text-[#005691] block">{order.id}</span>
                       <span className="text-xs font-medium text-slate-400">{order.date}</span>
+                      <span className={`block w-fit mt-0.5 text-[10px] font-bold rounded px-1.5 py-0.5 ${programOf(order.senderName) === 'Ting Vào Bài' ? 'bg-pink-50 text-pink-600' : 'bg-orange-50 text-[#F58220]'}`}>{programOf(order.senderName)}</span>
                       {order.liveSessionId && <span className="text-[10px] text-purple-500 font-bold block mt-0.5">📺 {sessions.find(s => s.id === order.liveSessionId)?.title || order.liveSessionId}</span>}
                     </div>
                     <div className="col-span-3">
@@ -909,6 +939,19 @@ export default function InventoryPage() {
                 </div>
               )}
 
+              {/* Chương trình (ô TỪ trên tem) */}
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase">🎁 Quà của chương trình</label>
+                <div className="grid grid-cols-2 gap-2">
+                  {PROGRAMS.map(p => (
+                    <button key={p} type="button" onClick={() => setSelectedOrder({ ...selectedOrder, senderName: p })}
+                      className={`px-3 py-2 rounded-lg text-sm font-bold border transition-colors ${programOf(selectedOrder.senderName) === p ? 'bg-[#F58220] text-white border-[#F58220]' : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-[#F58220]'}`}>
+                      {p}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {/* Session link */}
               <div className="space-y-1">
                 <label className="text-[10px] font-bold text-slate-400 uppercase">📺 Liên kết phiên Livestream</label>
@@ -975,7 +1018,12 @@ export default function InventoryPage() {
                   <option value="ALL">Tất cả phiên live</option>
                   {sessions.map(se => <option key={se.id} value={se.id}>{se.title || se.id}</option>)}
                 </select>
+                <select value={printProgram} onChange={e => setPrintProgram(e.target.value)} aria-label="Chương trình" className="px-3 py-2 text-sm font-bold border border-[#F58220] text-[#F58220] rounded-xl outline-none bg-white">
+                  <option value="ALL">Cả 2 chương trình</option>
+                  {PROGRAMS.map(p => <option key={p} value={p}>{p}</option>)}
+                </select>
               </div>
+              <p className="text-[11px] text-slate-500">Ô <b>TỪ</b> trên tem in theo chương trình của từng đơn · {SENDER_ADDRESS}</p>
             </div>
             <div className="p-5 overflow-y-auto flex-1">
               {printCandidates.length === 0 ? (
@@ -1035,6 +1083,13 @@ export default function InventoryPage() {
               <input autoFocus type="number" min={1} value={importQty} onChange={e => setImportQty(e.target.value)} className="w-full bg-green-50 border border-green-200 text-lg font-black rounded-xl px-4 py-2 outline-none text-center" />
             </label>
             <label className="block space-y-1">
+              <span className="text-[10px] font-bold text-slate-400 uppercase">Nhập cho chương trình</span>
+              <select value={importProgram} onChange={e => setImportProgram(e.target.value)} className="w-full bg-slate-50 border border-slate-200 text-sm font-bold rounded-xl px-3 py-2 outline-none">
+                <option value="">Kho dùng chung</option>
+                {PROGRAMS.map(p => <option key={p} value={p}>{p}</option>)}
+              </select>
+            </label>
+            <label className="block space-y-1">
               <span className="text-[10px] font-bold text-slate-400 uppercase">Ghi chú (nguồn hàng, số hóa đơn…)</span>
               <input value={importNote} onChange={e => setImportNote(e.target.value)} placeholder="VD: Lô áo đợt 2, phòng Truyền thông cấp" className="w-full bg-slate-50 border border-slate-200 text-sm rounded-xl px-3 py-2 outline-none focus:border-[#00A859]" />
             </label>
@@ -1063,7 +1118,7 @@ export default function InventoryPage() {
               ) : (
                 <table className="w-full min-w-[640px] text-sm">
                   <thead className="bg-slate-50 text-[11px] font-black text-slate-500 uppercase">
-                    <tr>{['Thời gian', 'Loại', 'Số lượng', 'Tồn sau', 'Người thực hiện', 'Đơn / ghi chú'].map(h => <th key={h} className="px-3 py-2.5 text-left">{h}</th>)}</tr>
+                    <tr>{['Thời gian', 'Loại', 'Số lượng', 'Tồn sau', 'Chương trình', 'Người thực hiện', 'Đơn / ghi chú'].map(h => <th key={h} className="px-3 py-2.5 text-left">{h}</th>)}</tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {movements.map((m: any) => {
@@ -1074,6 +1129,7 @@ export default function InventoryPage() {
                           <td className={`px-3 py-2 font-bold ${t.color}`}>{t.label}</td>
                           <td className={`px-3 py-2 font-black ${t.color}`}>{m.type === 'ADJUST' ? (m.quantity > 0 ? `+${m.quantity}` : m.quantity) : `${t.sign}${m.quantity}`}</td>
                           <td className="px-3 py-2 font-bold text-[#005691]">{m.stockAfter}</td>
+                          <td className="px-3 py-2 text-xs font-bold text-[#F58220] whitespace-nowrap">{m.program || (m.type === 'IN' || m.type === 'ADJUST' ? 'Dùng chung' : '—')}</td>
                           <td className="px-3 py-2 text-slate-700">{m.actorName || '—'}</td>
                           <td className="px-3 py-2 text-xs text-slate-500">{m.shipmentId && <span className="font-mono font-bold text-[#005691] mr-1">{m.shipmentId}</span>}{m.note}</td>
                         </tr>

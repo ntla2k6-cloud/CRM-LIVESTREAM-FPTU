@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { DEFAULT_PROGRAM, SENDER_ADDRESS } from '@/lib/programs';
 import { prisma } from '@/lib/prisma';
 
 export async function GET(req: NextRequest) {
@@ -113,6 +114,8 @@ export async function POST(req: NextRequest) {
         tiktokAccount: winner.customer.tiktokAccount,
         status: 'UNPACKED',
         currentLocation: 'Hệ thống ghi nhận',
+        senderName: DEFAULT_PROGRAM,
+        senderAddress: SENDER_ADDRESS,
       }
     });
 
@@ -122,7 +125,7 @@ export async function POST(req: NextRequest) {
       const g = await prisma.gift.findUnique({ where: { id: winner.giftId }, select: { stock: true } });
       const after = g?.stock ?? 0;
       await prisma.shipment.update({ where: { id: shipmentId }, data: { giftId: winner.giftId } });
-      await prisma.giftMovement.create({ data: { giftId: winner.giftId, type: 'OUT', quantity: 1, stockAfter: after, shipmentId, actorName: `Người trúng tự điền (${name})`, note: 'Tặng theo đơn (trang Nhận quà)' } });
+      await prisma.giftMovement.create({ data: { giftId: winner.giftId, type: 'OUT', quantity: 1, stockAfter: after, shipmentId, actorName: `Người trúng tự điền (${name})`, note: 'Tặng theo đơn (trang Nhận quà)', program: DEFAULT_PROGRAM } });
       await prisma.gift.update({ where: { id: winner.giftId }, data: { status: after <= 0 ? 'Hết hàng' : after <= 10 ? 'Sắp hết' : 'Sẵn sàng' } });
     }
 
