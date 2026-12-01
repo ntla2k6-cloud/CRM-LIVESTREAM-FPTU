@@ -80,6 +80,10 @@ export default function PayrollTab({ staffList, shifts, notify, getRoleBadge }: 
   const detail = detailId ? rows.find((r) => String(r.id) === detailId) ?? computeRow(staffList.find((s) => String(s.id) === detailId), shifts, month, merged) : null;
   const extras: PayrollExtra[] = detailId ? entryOf(detailId).extras ?? [] : [];
   const setExtras = (list: PayrollExtra[]) => detailId && change(detailId, { extras: list });
+  const editExtra = (i: number, patch: Partial<PayrollExtra>) => setExtras(extras.map((y, j) => (j === i ? { ...y, ...patch } : y)));
+  // Ca LIVE + thưởng (tự tính); Phát sinh / Hỗ trợ hiển thị riêng để sửa trên dòng
+  const fixedLines = detail ? detail.lines.filter((l) => l.kind === 'SHIFT' || l.title === 'Thưởng (Bonus)') : [];
+  const cell = 'w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs outline-none focus:border-[#F58220]';
 
   const numInput = (value: number | undefined, onChange: (n: number) => void, tone = 'slate') => (
     <input type="number" min={0} value={value ?? ''} placeholder="0" disabled={!editable}
@@ -210,50 +214,58 @@ export default function PayrollTab({ staffList, shifts, notify, getRoleBadge }: 
               </div>
             </div>
 
-            <div className="overflow-auto flex-1 p-5 space-y-5">
-              {editable && (
-                <div className="rounded-xl border border-orange-200 bg-orange-50/40 p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs font-black text-[#F58220] uppercase">Phát sinh / Hỗ trợ — {monthLabel(month)}</p>
-                    <button onClick={() => setExtras([...extras, { id: newId(), label: '', amount: 0, date: new Date().toISOString().slice(0, 10), note: '' }])}
-                      className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#F58220] text-white text-xs font-bold hover:bg-[#d96e15]"><Plus size={13} /> Thêm</button>
-                  </div>
-                  {extras.length === 0 && <p className="text-xs text-slate-500">Chưa có khoản nào. Ví dụ: hỗ trợ đi lại, ca phát sinh ngoài lịch, phụ cấp ăn uống…</p>}
-                  {extras.map((x, i) => (
-                    <div key={x.id} className="grid grid-cols-12 gap-2 items-center">
-                      <input type="date" value={x.date || ''} onChange={(e) => setExtras(extras.map((y, j) => j === i ? { ...y, date: e.target.value } : y))}
-                        className="col-span-3 bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs outline-none" aria-label="Ngày" />
-                      <input value={x.label} placeholder="Nội dung (VD: Hỗ trợ đi lại)" onChange={(e) => setExtras(extras.map((y, j) => j === i ? { ...y, label: e.target.value } : y))}
-                        className="col-span-4 bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs outline-none" aria-label="Nội dung" />
-                      <input type="number" value={x.amount || ''} placeholder="Số tiền" onChange={(e) => setExtras(extras.map((y, j) => j === i ? { ...y, amount: parseInt(e.target.value, 10) || 0 } : y))}
-                        className="col-span-2 bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs font-bold outline-none" aria-label="Số tiền" />
-                      <input value={x.note || ''} placeholder="Ghi chú / căn cứ" onChange={(e) => setExtras(extras.map((y, j) => j === i ? { ...y, note: e.target.value } : y))}
-                        className="col-span-2 bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs outline-none" aria-label="Ghi chú" />
-                      <button onClick={() => setExtras(extras.filter((_, j) => j !== i))} className="col-span-1 text-slate-400 hover:text-red-500 flex justify-center" aria-label="Xóa khoản"><Trash2 size={15} /></button>
-                    </div>
-                  ))}
-                  <p className="text-[11px] text-slate-500">Số âm = khấu trừ. Nhớ bấm <b>Lưu</b> ở bảng kê để ghi lại.</p>
-                </div>
-              )}
-
-              <table className="w-full text-sm min-w-[600px]">
+            <div className="overflow-auto flex-1 p-5">
+              <table className="w-full text-sm min-w-[720px]">
                 <thead className="bg-slate-50 text-[11px] font-black text-slate-500 uppercase">
-                  <tr>{['#', 'Ngày', 'Nội dung', 'Chi tiết', 'Loại', 'Số tiền'].map((h) => <th key={h} className="px-3 py-2.5 text-left">{h}</th>)}</tr>
+                  <tr>{['#', 'Ngày', 'Nội dung', 'Chi tiết / căn cứ', 'Loại', 'Số tiền', ''].map((h, i) => <th key={i} className="px-3 py-2.5 text-left">{h}</th>)}</tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {detail.lines.length === 0 && <tr><td colSpan={6} className="py-8 text-center text-slate-400">Chưa có ca hay khoản nào trong {monthLabel(month)}.</td></tr>}
-                  {detail.lines.map((l, i) => (
-                    <tr key={i}>
+                  {/* Ca LIVE + thưởng: tự tính, chỉ xem */}
+                  {fixedLines.map((l, i) => (
+                    <tr key={`f${i}`}>
                       <td className="px-3 py-2 text-slate-400">{i + 1}</td>
                       <td className="px-3 py-2 whitespace-nowrap text-slate-600">{l.date}</td>
                       <td className="px-3 py-2 font-bold text-slate-800">{l.title}</td>
                       <td className="px-3 py-2 text-xs text-slate-500">{l.detail}</td>
-                      <td className={`px-3 py-2 text-xs font-bold ${l.kind === 'SHIFT' ? 'text-[#005691]' : 'text-[#F58220]'}`}>{l.kind === 'SHIFT' ? 'Ca LIVE' : 'Phát sinh / Hỗ trợ'}</td>
-                      <td className={`px-3 py-2 font-black ${l.amount < 0 ? 'text-red-500' : 'text-slate-800'}`}>{fmt(l.amount)}</td>
+                      <td className={`px-3 py-2 text-xs font-bold ${l.kind === 'SHIFT' ? 'text-[#005691]' : 'text-[#F58220]'}`}>{l.kind === 'SHIFT' ? 'Ca LIVE' : 'Thưởng'}</td>
+                      <td className="px-3 py-2 font-black text-slate-800">{fmt(l.amount)}</td>
+                      <td />
                     </tr>
                   ))}
+                  {/* Phát sinh / Hỗ trợ: sửa ngay trên dòng */}
+                  {editable ? extras.map((x, i) => (
+                    <tr key={x.id} className="bg-orange-50/30">
+                      <td className="px-3 py-2 text-slate-400">{fixedLines.length + i + 1}</td>
+                      <td className="px-2 py-1.5"><input type="date" value={x.date || ''} onChange={(e) => editExtra(i, { date: e.target.value })} aria-label="Ngày" className={cell} /></td>
+                      <td className="px-2 py-1.5"><input value={x.label} placeholder="VD: Hỗ trợ đi lại" onChange={(e) => editExtra(i, { label: e.target.value })} aria-label="Nội dung" className={`${cell} font-bold`} autoFocus={!x.label && i === extras.length - 1} /></td>
+                      <td className="px-2 py-1.5"><input value={x.note || ''} placeholder="Ghi chú / căn cứ" onChange={(e) => editExtra(i, { note: e.target.value })} aria-label="Ghi chú" className={cell} /></td>
+                      <td className="px-3 py-2 text-xs font-bold text-[#F58220] whitespace-nowrap">Phát sinh / Hỗ trợ</td>
+                      <td className="px-2 py-1.5"><input type="number" value={x.amount || ''} placeholder="0" onChange={(e) => editExtra(i, { amount: parseInt(e.target.value, 10) || 0 })} aria-label="Số tiền" className={`${cell} w-28 font-black ${x.amount < 0 ? 'text-red-500' : ''}`} /></td>
+                      <td className="px-2 py-1.5"><button onClick={() => setExtras(extras.filter((_, j) => j !== i))} className="text-slate-400 hover:text-red-500" aria-label="Xóa khoản"><Trash2 size={15} /></button></td>
+                    </tr>
+                  )) : detail.lines.filter((l) => l.kind === 'EXTRA' && l.title !== 'Thưởng (Bonus)').map((l, i) => (
+                    <tr key={`x${i}`}>
+                      <td className="px-3 py-2 text-slate-400">{fixedLines.length + i + 1}</td>
+                      <td className="px-3 py-2 whitespace-nowrap text-slate-600">{l.date}</td>
+                      <td className="px-3 py-2 font-bold text-slate-800">{l.title}</td>
+                      <td className="px-3 py-2 text-xs text-slate-500">{l.detail}</td>
+                      <td className="px-3 py-2 text-xs font-bold text-[#F58220]">Phát sinh / Hỗ trợ</td>
+                      <td className={`px-3 py-2 font-black ${l.amount < 0 ? 'text-red-500' : 'text-slate-800'}`}>{fmt(l.amount)}</td>
+                      <td />
+                    </tr>
+                  ))}
+                  {fixedLines.length === 0 && (editable ? extras.length === 0 : detail.lines.length === 0) && (
+                    <tr><td colSpan={7} className="py-8 text-center text-slate-400">Chưa có ca hay khoản nào trong {monthLabel(month)}.</td></tr>
+                  )}
                 </tbody>
               </table>
+              {editable && (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                  <button onClick={() => setExtras([...extras, { id: newId(), label: '', amount: 0, date: new Date().toISOString().slice(0, 10), note: '' }])}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-dashed border-[#F58220] text-[#F58220] text-xs font-bold hover:bg-orange-50"><Plus size={14} /> Thêm Phát sinh / Hỗ trợ</button>
+                  <p className="text-[11px] text-slate-500">Sửa trực tiếp trên dòng · số âm = khấu trừ · bấm <b>Lưu</b> ở bảng kê để ghi lại</p>
+                </div>
+              )}
             </div>
           </div>
         </div>

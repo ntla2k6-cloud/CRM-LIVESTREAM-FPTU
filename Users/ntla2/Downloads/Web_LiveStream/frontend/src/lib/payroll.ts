@@ -27,7 +27,12 @@ const num = (v: unknown) => (Number.isFinite(Number(v)) ? Math.round(Number(v)) 
 /** Một dòng trong danh sách nghiệm thu của 1 người */
 export type AcceptanceLine = { kind: 'SHIFT' | 'EXTRA'; date: string; title: string; detail: string; amount: number };
 
-export function computeRow(staff: any, shifts: any[], month: string, data: Record<string, PayrollMonth>) {
+export type PayrollRow = Record<string, any> & {
+  id: any; name: string; role: string; shiftsWorked: number; rate: number; basePay: number; bonus: number;
+  extrasTotal: number; totalEarned: number; paid: number; debt: number; status: string; lines: AcceptanceLine[];
+};
+
+export function computeRow(staff: any, shifts: any[], month: string, data: Record<string, PayrollMonth>): PayrollRow {
   const id = String(staff.id);
   const mine = shifts.filter((s) => (s.assigned || []).map(String).includes(id));
   const months = month === 'ALL'
@@ -53,7 +58,7 @@ export function computeRow(staff: any, shifts: any[], month: string, data: Recor
     }
     for (const x of e.extras ?? []) {
       extrasTotal += num(x.amount);
-      lines.push({ kind: 'EXTRA', date: x.date || monthLabel(m), title: x.label || 'Phát sinh / Hỗ trợ', detail: x.note || '', amount: num(x.amount) });
+      lines.push({ kind: 'EXTRA', date: /^\d{4}-\d{2}-\d{2}$/.test(x.date || '') ? `${x.date!.slice(8)}/${x.date!.slice(5, 7)}/${x.date!.slice(0, 4)}` : x.date || monthLabel(m), title: x.label || 'Phát sinh / Hỗ trợ', detail: x.note || '', amount: num(x.amount) });
     }
     if (num(e.bonus)) lines.push({ kind: 'EXTRA', date: monthLabel(m), title: 'Thưởng (Bonus)', detail: '', amount: num(e.bonus) });
   }
@@ -77,7 +82,7 @@ const csvCell = (c: unknown) => `"${String(c ?? '').replace(/"/g, '""')}"`;
 export const toCsv = (rows: unknown[][]) => '﻿' + rows.map((r) => r.map(csvCell).join(',')).join('\n');
 
 /** Bảng nghiệm thu chi tiết của 1 người (căn cứ gửi đi) */
-export function acceptanceCsv(row: ReturnType<typeof computeRow>, month: string) {
+export function acceptanceCsv(row: PayrollRow, month: string) {
   return toCsv([
     ['BIÊN BẢN NGHIỆM THU', monthLabel(month)],
     ['Nhân sự', row.name, 'Vai trò', row.role],
@@ -95,7 +100,7 @@ export function acceptanceCsv(row: ReturnType<typeof computeRow>, month: string)
 }
 
 /** Bảng tổng hợp + chi tiết từng người (1 file) */
-export function payrollCsv(rows: ReturnType<typeof computeRow>[], month: string) {
+export function payrollCsv(rows: PayrollRow[], month: string) {
   const out: unknown[][] = [
     ['BẢNG TỔNG HỢP NGHIỆM THU', monthLabel(month)],
     ['Nhân sự', 'Vai trò', 'Số ca', 'Đơn giá / ca', 'Lương ca', 'Thưởng', 'Phát sinh / Hỗ trợ', 'Tổng thu nhập', 'Đã thanh toán', 'Còn nợ', 'Trạng thái'],
