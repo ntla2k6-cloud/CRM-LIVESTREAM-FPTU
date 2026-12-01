@@ -6,6 +6,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { connectSocket } from '@/lib/socket';
 import TikTokChatButton from '@/components/TikTokChatButton';
+import { intentLabel } from '@/lib/intentLabels';
 import { fetchApi } from '@/lib/api';
 
 let socket: any;
@@ -181,6 +182,7 @@ export default function LiveControlPage() {
 
     const toUiComment = (dbComment: any) => ({
       id: dbComment.platformCommentId || dbComment.id,
+      customerId: dbComment.customerId,
       name: dbComment.username,
       text: dbComment.content,
       time: new Date(dbComment.serverTimestamp || Date.now()).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
@@ -199,7 +201,8 @@ export default function LiveControlPage() {
       setUniqueUsersCount(uniqueUsersRef.current.size);
       setLeads((h?.leads || []).map((l: any) => ({
         id: l.id,
-        name: l.customer?.tiktokAccount || l.customerId,
+        customerId: l.customerId,
+        name: l.customer?.tiktokAccount || l.customer?.fullName || '',
         phone: l.customer?.phone || 'Chưa có',
         intent: l.intent || 'WARM',
         text: l.intent,
@@ -226,7 +229,8 @@ export default function LiveControlPage() {
       setTimeout(() => setNewLeadAlert(false), 3000);
       setLeads(prev => [{
         id: newLead.id,
-        name: newLead.customer?.tiktokAccount || newLead.customerId,
+        customerId: newLead.customerId,
+        name: newLead.customer?.tiktokAccount || newLead.customer?.fullName || '',
         phone: newLead.customer?.phone || 'Chưa có',
         intent: newLead.intent || 'WARM',
         text: newLead.intent, // Trích xuất từ backend
@@ -803,8 +807,14 @@ export default function LiveControlPage() {
                 {leads.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-20 opacity-50"><Phone size={48} className="text-slate-300 mb-4" /><p className="font-bold text-slate-500">Hệ thống AI đang quét comment...</p></div>
                 ) : (
-                  leads.map((lead, idx) => (
-                    <div key={lead.id} className={`flex items-center justify-between p-5 rounded-2xl border ${lead.status === 'Chưa gọi' ? 'bg-red-50/50 border-red-200' : 'bg-slate-50 border-slate-200 opacity-70'}`}>
+                  leads.map((lead, idx) => {
+                    // Comment của chính người này trong phiên: ưu tiên comment tuyển sinh, mới nhất trước
+                    const own = comments.filter((c: any) => lead.customerId && c.customerId === lead.customerId);
+                    const key = own.filter((c: any) => ['LEAD', 'ADMISSION', 'QUESTION'].includes(c.category));
+                    const shown = (key.length ? key : own).slice(0, 3);
+                    const who = lead.name || own[0]?.name || 'Khách LIVE';
+                    return (
+                    <div key={lead.id} className={`flex items-start justify-between gap-4 p-5 rounded-2xl border ${lead.status === 'Chưa gọi' ? 'bg-red-50/50 border-red-200' : 'bg-slate-50 border-slate-200 opacity-70'}`}>
                       <div className="flex items-center gap-4">
                         <div className={`w-12 h-12 rounded-full flex items-center justify-center font-black ${lead.status === 'Chưa gọi' ? 'bg-red-100 text-red-600' : 'bg-slate-200 text-slate-500'}`}>{idx + 1}</div>
                         <div>
@@ -816,14 +826,31 @@ export default function LiveControlPage() {
                               <span className="bg-orange-100 text-orange-700 text-[9px] px-1.5 py-0.5 rounded font-black border border-orange-200">AI DETECT: CẦN TƯ VẤN</span>
                             )}
                           </div>
-                          <p className="text-[11px] font-bold text-slate-500">Tài khoản: <span className="text-blue-600">{lead.name}</span> • Comment: "{lead.text}"</p>
+                          <p className="text-[11px] font-bold text-slate-500 flex flex-wrap items-center gap-1.5">
+                            Tài khoản: <span className="text-blue-600">{who}</span>
+                            <span className="bg-blue-50 text-[#005691] border border-blue-100 rounded px-1.5 py-0.5 text-[10px]">{intentLabel(lead.text)}</span>
+                            {own.length > 0 && <span className="text-slate-400">· {own.length} comment</span>}
+                            <TikTokChatButton handle={who} size="xs" label="Nhắn" />
+                          </p>
+                          {shown.length > 0 ? (
+                            <ul className="mt-1.5 space-y-1">
+                              {shown.map((c: any) => (
+                                <li key={c.id} className="text-[13px] text-slate-800 leading-snug">
+                                  <span className="text-[10px] font-bold text-slate-400 mr-1.5">{c.time}</span>“{c.text}”
+                                </li>
+                              ))}
+                              {(key.length || own.length) > 3 && <li className="text-[10px] font-bold text-slate-400">+ {(key.length || own.length) - 3} comment khác</li>}
+                            </ul>
+                          ) : (
+                            <p className="mt-1 text-[11px] text-slate-400 italic">Comment cũ chưa tải — xem đầy đủ ở trang CSKH</p>
+                          )}
                         </div>
                       </div>
                       <button onClick={() => toggleLead(lead)} className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold shrink-0 ${lead.status === 'Chưa gọi' ? 'bg-[#F58220] hover:bg-[#e07010] text-white' : 'bg-slate-200 text-slate-600'}`}>
                         <CheckCircle2 size={16} />{lead.status === 'Chưa gọi' ? 'Chốt đơn / Nhận xử lý' : 'Đã xử lý xong'}
                       </button>
                     </div>
-                  ))
+                  ); })
                 )}
               </div>
             </div>
